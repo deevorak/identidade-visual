@@ -1,6 +1,6 @@
 # Catálogo de Ferramentas ADK
 
-O agente `identidade_visual_agent` combina **2 ferramentas nativas do Google ADK** com **6 ferramentas Java determinísticas** registradas em [AdkConfig.java](../src/main/java/br/com/identidadevisual/config/AdkConfig.java).
+O agente `identidade_visual_agent` combina **2 ferramentas nativas do Google ADK** com **10 ferramentas Java determinísticas** registradas em [AdkConfig.java](../src/main/java/br/com/identidadevisual/config/AdkConfig.java).
 
 ## Visão Geral
 
@@ -9,9 +9,13 @@ O agente `identidade_visual_agent` combina **2 ferramentas nativas do Google ADK
 | `load_skill` | ADK `SkillToolset` | Carregar `identidade-visual` no início da sessão e `frontend-design` sob demanda. |
 | `load_artifacts` | ADK `LoadArtifactsTool` | Inspecionar visualmente imagens/PDFs anexados pelo usuário ou previews PNG gerados do manual. |
 | `extrairConteudoSite` | `WebsiteExtractionTools` | Extrair estrutura, metadados, tokens CSS, fontes e `favicon.svg` quando uma URL é informada. |
+| `compararSitesConcorrentes` | `WebsiteExtractionTools` | Comparar lado a lado até 4 URLs de concorrentes (cores, fontes, raios, CTAs e oportunidades). |
 | `analisarCorEContrasteWcag` | `ColorAndWcagTools` | Calcular HEX/RGB/CMYK e razão de contraste WCAG 2.1 antes da Fase 2 e da Fase 3. |
+| `extrairPaletaDeImagem` | `ColorAndWcagTools` | Extrair 3 a 8 cores dominantes reais (Median Cut / SVG) de uma imagem ou logo salvo na sessão. |
+| `gerarPaletaHarmonica` | `ColorAndWcagTools` | Gerar escala tonal `50`–`950`, harmonias e pares Light/Dark ajustados para WCAG AA/AAA. |
 | `listarArquivosReferencia` | `ReferenceFileTools` | Listar os arquivos de referência enviados na sessão com `artifactName` e MIME type. |
-| `gerarManualEditorial16PaginasPdf` | `PdfManualTools` | Gerar o PDF de 16 páginas A4 Paisagem + `.css`, `DESIGN.md` e `.svg`. |
+| `validarEspecificacaoManual` | `PdfManualTools` | Validar contraste WCAG dos pares principais e limites de texto antes de renderizar o PDF. |
+| `gerarManualEditorial16PaginasPdf` | `PdfManualTools` | Gerar o PDF de 16 páginas A4 Paisagem + `.css`, W3C `.tokens.json`, `DESIGN.md` e 5 variações `.svg`. |
 | `renderizarPreviewPaginasPdf` | `PdfManualTools` | Converter páginas do PDF em PNG (110 DPI) para inspeção visual (QA) via `load_artifacts`. |
 | `gerarManualIdentidadeVisualPdf` | `PdfManualTools` | Gerar PDF A4 retrato a partir de HTML livre (modo legado). |
 
@@ -212,24 +216,55 @@ Ferramenta principal da Fase 3. Recebe uma string JSON deserializada para [Brand
   "pageCount": 16,
   "sizeBytes": 184230,
   "downloadUrl": "/api/v1/sessions/sessao-1/manuals/manual-identidade-visual-brasa-e-grao-v1-0.pdf",
+  "bundleDownloadUrl": "/api/v1/sessions/sessao-1/manuals/bundle.zip",
+  "validacaoPreRenderizacao": {
+    "valid": true,
+    "errorCount": 0,
+    "warningCount": 0
+  },
   "artefatosComplementares": [
     {
-      "artifactName": "design-tokens-brasa-e-grao.css",
-      "downloadUrl": "/api/v1/sessions/sessao-1/manuals/design-tokens-brasa-e-grao.css",
+      "artifactName": "design-tokens-brasa-grao.css",
+      "downloadUrl": "/api/v1/sessions/sessao-1/manuals/design-tokens-brasa-grao.css",
       "sizeBytes": 3120
     },
     {
-      "artifactName": "DESIGN-brasa-e-grao.md",
-      "downloadUrl": "/api/v1/sessions/sessao-1/manuals/DESIGN-brasa-e-grao.md",
+      "artifactName": "design-tokens-brasa-grao.tokens.json",
+      "downloadUrl": "/api/v1/sessions/sessao-1/manuals/design-tokens-brasa-grao.tokens.json",
+      "sizeBytes": 4210
+    },
+    {
+      "artifactName": "DESIGN-brasa-grao.md",
+      "downloadUrl": "/api/v1/sessions/sessao-1/manuals/DESIGN-brasa-grao.md",
       "sizeBytes": 1480
     },
     {
-      "artifactName": "logo-monograma-brasa-e-grao.svg",
-      "downloadUrl": "/api/v1/sessions/sessao-1/manuals/logo-monograma-brasa-e-grao.svg",
+      "artifactName": "logo-monograma-dark-brasa-grao.svg",
+      "downloadUrl": "/api/v1/sessions/sessao-1/manuals/logo-monograma-dark-brasa-grao.svg",
       "sizeBytes": 640
+    },
+    {
+      "artifactName": "logo-monograma-light-brasa-grao.svg",
+      "downloadUrl": "/api/v1/sessions/sessao-1/manuals/logo-monograma-light-brasa-grao.svg",
+      "sizeBytes": 640
+    },
+    {
+      "artifactName": "logo-horizontal-dark-brasa-grao.svg",
+      "downloadUrl": "/api/v1/sessions/sessao-1/manuals/logo-horizontal-dark-brasa-grao.svg",
+      "sizeBytes": 989
+    },
+    {
+      "artifactName": "logo-horizontal-light-brasa-grao.svg",
+      "downloadUrl": "/api/v1/sessions/sessao-1/manuals/logo-horizontal-light-brasa-grao.svg",
+      "sizeBytes": 989
+    },
+    {
+      "artifactName": "logo-horizontal-mono-brasa-grao.svg",
+      "downloadUrl": "/api/v1/sessions/sessao-1/manuals/logo-horizontal-mono-brasa-grao.svg",
+      "sizeBytes": 986
     }
   ],
-  "mensagem": "Manual editorial 16 paginas A4 Paisagem e artefatos CSS/MD/SVG gerados com sucesso."
+  "mensagem": "Manual editorial 16 paginas A4 Paisagem e artefatos CSS/W3C-JSON/MD/SVG gerados com sucesso."
 }
 ```
 
@@ -255,3 +290,12 @@ Gera um PDF em formato **A4 Retrato** a partir de HTML semântico livre (`conteu
 
 - **Parâmetros:** `nomeMarca`, `subtitulo`, `versao`, `corPrimariaHex`, `corSecundariaHex`, `corDestaqueHex`, `corNeutraClaraHex`, `corNeutraEscuraHex`, `conteudoHtmlSecoes`.
 - **Quando usar:** apenas se houver necessidade explícita de layout livre em A4 retrato; para o fluxo padrão, o agente utiliza `gerarManualEditorial16PaginasPdf`, que entrega as 16 páginas diagramadas e os artefatos complementares.
+
+---
+
+## 7. Novas Ferramentas da Fase C (`extrairPaletaDeImagem`, `gerarPaletaHarmonica`, `validarEspecificacaoManual`, `compararSitesConcorrentes`)
+
+- **`extrairPaletaDeImagem(artifactName, maxCores)`** ([ColorAndWcagTools.java](../src/main/java/br/com/identidadevisual/tools/ColorAndWcagTools.java) + [ColorPaletteExtractor.java](../src/main/java/br/com/identidadevisual/pdf/ColorPaletteExtractor.java)): quantização **Median Cut** em imagens raster (`PNG`, `JPEG`, `WebP`, `GIF`) e parsing de frequência HEX em `SVG`, retornando de `3` a `8` cores dominantes com RGB, CMYK, razão de contraste contra `#FFFFFF`/`#000000` e sugestão de papéis.
+- **`gerarPaletaHarmonica(corBaseHex, esquema, modo)`** ([ColorAndWcagTools.java](../src/main/java/br/com/identidadevisual/tools/ColorAndWcagTools.java) + [ColorMath.java](../src/main/java/br/com/identidadevisual/pdf/ColorMath.java)): calcula escala tonal (`50`–`950`), harmonias (`complementar`, `analoga`, `triade`, `split-complementar`, `monocromatica`) e pares Light/Dark ajustados para WCAG AA/AAA.
+- **`validarEspecificacaoManual(specJson)`** ([PdfManualTools.java](../src/main/java/br/com/identidadevisual/tools/PdfManualTools.java) + [BrandManualSpecValidator.java](../src/main/java/br/com/identidadevisual/pdf/BrandManualSpecValidator.java)): verifica 8 pares principais de contraste WCAG (`ERROR`/`WARNING`) e limites de caracteres/itens em caixas A4 paisagem antes da renderização.
+- **`compararSitesConcorrentes(urls)`** ([WebsiteExtractionTools.java](../src/main/java/br/com/identidadevisual/tools/WebsiteExtractionTools.java)): extrai até 4 URLs públicas com proteção anti-SSRF, apontando `coresComuns`, `fontesComuns`, `distribuicaoTema` e `oportunidadesDiferenciacao`.

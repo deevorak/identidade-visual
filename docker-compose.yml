@@ -15,6 +15,11 @@ services:
       - APP_SKILLS_PATH=/app/skills
       - APP_STORAGE_PATH=/app/storage/manuals
       - APP_DEV_UI_ENABLED=${APP_DEV_UI_ENABLED:-true}
+      - APP_AGENT_TURN_TIMEOUT_SECONDS=${APP_AGENT_TURN_TIMEOUT_SECONDS:-120}
+      - APP_SESSION_TTL_MINUTES=${APP_SESSION_TTL_MINUTES:-120}
+      - APP_SECURITY_API_KEY_ENABLED=${APP_SECURITY_API_KEY_ENABLED:-false}
+      - APP_SECURITY_API_KEY=${APP_SECURITY_API_KEY:-}
+      - APP_SECURITY_RATE_LIMIT_ENABLED=${APP_SECURITY_RATE_LIMIT_ENABLED:-true}
     volumes:
       - identidade_storage:/app/storage
     env_file:

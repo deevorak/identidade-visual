@@ -20,6 +20,17 @@ Configuradas em [application.properties](../src/main/resources/application.prope
 | `APP_SKILLS_PATH` | `app.agent.skills-path` | `skills` | Diretório lido pelo `LocalSkillSource` (`/app/skills` no container). |
 | `APP_STORAGE_PATH` | `app.agent.storage-path` | `storage/manuals` | Diretório de persistência de artefatos (`/app/storage/manuals` no container). |
 | `APP_DEV_UI_ENABLED` | `app.dev-ui.enabled` | `true` | Habilita/desabilita rotas estáticas e redirecionamentos da ADK Web Dev UI (`/dev-ui/`). **Recomenda-se `false` em produção.** |
+| `APP_AGENT_TURN_TIMEOUT_SECONDS` | `app.agent.turn-timeout-seconds` | `120` | Timeout máximo (segundos) por turno do agente ADK. |
+| `APP_SESSION_TTL_MINUTES` | `app.session.ttl-minutes` | `120` | Tempo de expiração (TTL) de sessões inativas em memória e disco. |
+| `APP_SESSION_CLEANUP_INTERVAL_MS` | `app.session.cleanup-interval-ms` | `300000` | Intervalo de execução do job `@Scheduled` de expiração (`5 min`). |
+| `APP_SESSION_CLEANUP_ENABLED` | `app.session.cleanup-enabled` | `true` | Habilita o agendamento de limpeza de TTL e buckets. |
+| `APP_SECURITY_API_KEY_ENABLED` | `app.security.api-key-enabled` | `false` | Habilita autenticação por `X-API-Key` ou `Authorization: Bearer` em `/api/v1/**`. |
+| `APP_SECURITY_API_KEY` | `app.security.api-key` | `""` | Chave secreta validada em tempo constante quando `api-key-enabled=true`. |
+| `APP_SECURITY_RATE_LIMIT_ENABLED` | `app.security.rate-limit-enabled` | `true` | Habilita controle de taxa (*token bucket*) por cliente em `/api/v1/**`. |
+| `APP_SECURITY_REQUESTS_PER_MINUTE` | `app.security.requests-per-minute` | `60` | Limite por minuto para endpoints gerais `/api/v1/**`. |
+| `APP_SECURITY_CHAT_REQUESTS_PER_MINUTE` | `app.security.chat-requests-per-minute` | `15` | Limite por minuto para endpoints `/messages`, `/messages/multipart` e `/messages/stream`. |
+| — | `spring.threads.virtual.enabled` | `true` | Habilita Virtual Threads (Java 25) no Spring Boot. |
+| — | `management.endpoints.web.exposure.include` | `health,metrics,info` | Endpoints expostos do Actuator (inclui probes `liveness`/`readiness`). |
 | — | `app.agent.app-name` | `identidade-visual` | Nome lógico da aplicação no Google ADK. |
 | — | `app.agent.max-file-size-bytes` | `15728640` (`15 MB`) | Tamanho máximo validado por arquivo de referência no `ReferenceFileService`. |
 | — | `spring.servlet.multipart.max-file-size` | `15MB` | Limite de arquivo individual no Spring Multipart. |
@@ -80,12 +91,15 @@ Além de manter as dependências livres de CVEs conhecidas no [pom.xml](../pom.x
 - **[ReferenceFileService.java](../src/main/java/br/com/identidadevisual/service/ReferenceFileService.java):** sanitiza nomes de arquivo enviados (`sanitizeFilename`), valida whitelist estrita de tipos MIME/extensões e impõe limite por arquivo.
 - **[ManualArtifactRegistry.java](../src/main/java/br/com/identidadevisual/service/ManualArtifactRegistry.java):** sanitiza `sessionId` e valida via `resolveWithin` que o caminho resolvido permanece dentro do diretório da sessão.
 
-### D. Endurecimento da Dev UI em produção
+### D. Endurecimento da Dev UI, Autenticação, Rate Limiting e Ciclo de Vida
 - **[AdkWebUiConfig.java](../src/main/java/br/com/identidadevisual/config/AdkWebUiConfig.java):** permite desabilitar `/dev-ui/**` e os redirecionamentos `/` → `/dev-ui/` via `APP_DEV_UI_ENABLED=false` mantendo os beans obrigatórios do ADK funcionando.
+- **[ApiKeyAuthenticationFilter.java](../src/main/java/br/com/identidadevisual/security/ApiKeyAuthenticationFilter.java):** filtro opcional (`APP_SECURITY_API_KEY_ENABLED=true`) que exige `X-API-Key` ou `Authorization: Bearer <token>` em `/api/v1/**` usando comparação em tempo constante (`MessageDigest.isEqual`) e resposta `401` em RFC 7807.
+- **[RateLimitingFilter.java](../src/main/java/br/com/identidadevisual/security/RateLimitingFilter.java):** *token bucket* por IP/tier (quota geral vs. `/messages*`) retornando `429 Too Many Requests` + `Retry-After` em RFC 7807.
+- **[SessionLifecycleManager.java](../src/main/java/br/com/identidadevisual/service/SessionLifecycleManager.java):** expiração por TTL (`APP_SESSION_TTL_MINUTES`) com limpeza automática `@Scheduled` da memória e dos arquivos em disco.
 
 ---
 
-## 4. Suíte de Testes Automatizados
+## 4. Suíte de Testes Automatizados (`43` testes em `17` classes)
 
 Execute toda a suíte com JDK 25:
 
@@ -96,12 +110,22 @@ JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 ./mvnw clean test
 | Classe de Teste | O que valida |
 | :--- | :--- |
 | [SkillSourceVerificationTest.java](../src/test/java/br/com/identidadevisual/skills/SkillSourceVerificationTest.java) | Carregamento das 2 skills (`identidade-visual` e `frontend-design`) e estrutura da skill principal. |
-| [EditorialBrandManualGeneratorTest.java](../src/test/java/br/com/identidadevisual/pdf/EditorialBrandManualGeneratorTest.java) | Geração exata de 16 páginas A4 Paisagem, artefatos CSS/MD/SVG e sanitização de SVGs maliciosos. |
+| [BrandArtifactsW3cTokensTest.java](../src/test/java/br/com/identidadevisual/pdf/BrandArtifactsW3cTokensTest.java) | Geração de Design Tokens JSON no padrão W3C (`$type`/`$value`, escala tonal, fontes e dimensões). |
+| [ColorMathTest.java](../src/test/java/br/com/identidadevisual/pdf/ColorMathTest.java) | Normalização HEX, conversões RGB/CMYK, limiar sRGB `0.04045`, limiar `isLight` `0.179` e badges WCAG. |
+| [BrandManualSpecValidatorTest.java](../src/test/java/br/com/identidadevisual/pdf/BrandManualSpecValidatorTest.java) | Detecção pré-renderização de falhas WCAG (`ERROR`) e risco de overflow A4 (`WARNING`). |
+| [EditorialBrandManualGeneratorTest.java](../src/test/java/br/com/identidadevisual/pdf/EditorialBrandManualGeneratorTest.java) | Geração exata de 16 páginas A4 Paisagem, escape CSS/YAML e sanitização de SVGs maliciosos. |
 | [PdfManualGeneratorTest.java](../src/test/java/br/com/identidadevisual/pdf/PdfManualGeneratorTest.java) | Geração de PDF A4 retrato legado e sanitização de payloads HTML/SVG perigosos. |
-| [ColorAndWcagToolsTest.java](../src/test/java/br/com/identidadevisual/tools/ColorAndWcagToolsTest.java) | Conversões HEX/RGB/CMYK e cálculos WCAG AA/AAA. |
-| [WebsiteExtractionToolsTest.java](../src/test/java/br/com/identidadevisual/tools/WebsiteExtractionToolsTest.java) | Extração de HTML/CSS/SVG e bloqueio SSRF (IPs privados, CGNAT, metadata, IPv6 e redirecionamentos). |
-| [ReferenceFileServiceTest.java](../src/test/java/br/com/identidadevisual/service/ReferenceFileServiceTest.java) | Validação, sanitização de nomes e conversão multimodal de arquivos de referência. |
-| [VisualIdentityControllerTest.java](../src/test/java/br/com/identidadevisual/controller/VisualIdentityControllerTest.java) | Testes de integração Spring Boot: `/api/v1/skills`, `/api-docs`, sessões, uploads, `ProblemDetail` RFC 7807 e rotas `/dev-ui/`. |
+| [PdfManualToolsTest.java](../src/test/java/br/com/identidadevisual/tools/PdfManualToolsTest.java) | Exportação do PDF + 8 artefatos complementares (CSS, W3C JSON, MD, 5 SVGs), validação pré-renderização e `bundleDownloadUrl` com escopo por `userId`. |
+| [ColorAndWcagToolsTest.java](../src/test/java/br/com/identidadevisual/tools/ColorAndWcagToolsTest.java) | Conversões HEX/RGB/CMYK, WCAG AA/AAA, `extrairPaletaDeImagem` (PNG/SVG) e `gerarPaletaHarmonica`. |
+| [WebsiteExtractionToolsTest.java](../src/test/java/br/com/identidadevisual/tools/WebsiteExtractionToolsTest.java) | Extração HTML/CSS/SVG, leitura limitada em stream, `compararSitesConcorrentes` e bloqueio SSRF. |
+| [ManualArtifactRegistryTest.java](../src/test/java/br/com/identidadevisual/service/ManualArtifactRegistryTest.java) | Isolamento por `userId` e bloqueio de path traversal. |
+| [ReferenceFileServiceTest.java](../src/test/java/br/com/identidadevisual/service/ReferenceFileServiceTest.java) | Isolamento por `userId`, entrega única, *magic bytes* e conversão multimodal. |
+| [SessionLifecycleManagerTest.java](../src/test/java/br/com/identidadevisual/service/SessionLifecycleManagerTest.java) | Expiração por TTL removendo sessões ADK da memória e arquivos do disco. |
+| [VisualIdentityAgentServiceTest.java](../src/test/java/br/com/identidadevisual/service/VisualIdentityAgentServiceTest.java) | Orquestração de turno, métricas Micrometer, streaming SSE, isolamento de download e limpeza em `deleteSession`. |
+| [VisualIdentityControllerTest.java](../src/test/java/br/com/identidadevisual/controller/VisualIdentityControllerTest.java) | Testes de integração Spring Boot: `/api/v1/skills`, `/api-docs`, sessões, uploads, `bundle.zip`, `ProblemDetail` e `/dev-ui/`. |
+| [AdkWebUiDisabledTest.java](../src/test/java/br/com/identidadevisual/controller/AdkWebUiDisabledTest.java) | Garantia de desativação de `/dev-ui` com `app.dev-ui.enabled=false`. |
+| [AgentTrajectoryEvalTest.java](../src/test/java/br/com/identidadevisual/evals/AgentTrajectoryEvalTest.java) | Suíte ADK Evals validando contrato de prompt e 3 trajetórias ponta a ponta no `Runner` real. |
+| [SecurityFiltersTest.java](../src/test/java/br/com/identidadevisual/security/SecurityFiltersTest.java) | Autenticação `X-API-Key`/Bearer (`401`) e Rate Limiting por tier (`429` + `Retry-After`). |
 
 ---
 

@@ -16,7 +16,6 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.Pattern;
 
 /**
  * Gera o arquivo PDF diagramado do Manual de Identidade Visual e Guia de Estilo Web
@@ -25,9 +24,6 @@ import java.util.regex.Pattern;
 @Component
 public class PdfManualGenerator {
 
-    private static final Pattern HEX_PATTERN = Pattern.compile("^#?[0-9a-fA-F]{6}$");
-    private static final Pattern SHORT_HEX_PATTERN = Pattern.compile("^#?[0-9a-fA-F]{3}$");
-    private static final Pattern EXTERNAL_CSS_URL_PATTERN = Pattern.compile("url\\(\\s*['\"]?(?!#)", Pattern.CASE_INSENSITIVE);
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     public record ManualPdfInput(
@@ -129,22 +125,12 @@ public class PdfManualGenerator {
                 String val = attr.getValue() != null ? attr.getValue().trim() : "";
                 if ((key.equals("src") || key.equals("href") || key.equals("xlink:href")) && !val.startsWith("#")) {
                     el.removeAttr(attr.getKey());
-                } else if (key.equals("style") && hasUnsafeCssValue(val)) {
+                } else if (key.equals("style") && BrandArtifactsGenerator.hasUnsafeCssValue(val)) {
                     el.removeAttr(attr.getKey());
                 }
             }
         }
         return fragment.body().html();
-    }
-
-    private static boolean hasUnsafeCssValue(String css) {
-        if (css == null || css.isBlank()) {
-            return false;
-        }
-        String lower = css.toLowerCase(Locale.ROOT);
-        return lower.contains("@import")
-                || lower.contains("javascript:")
-                || EXTERNAL_CSS_URL_PATTERN.matcher(css).find();
     }
 
     private String buildXhtmlDocument(
@@ -158,12 +144,12 @@ public class PdfManualGenerator {
             String neutraEscura,
             String bodyXhtml
     ) {
-        String escapedBrand = escapeXml(nomeMarca);
-        String escapedSubtitle = escapeXml(subtitulo);
-        String escapedVersion = escapeXml(versao);
+        String escapedBrand = BrandArtifactsGenerator.escapeXml(nomeMarca);
+        String escapedSubtitle = BrandArtifactsGenerator.escapeXml(subtitulo);
+        String escapedVersion = BrandArtifactsGenerator.escapeXml(versao);
         String today = LocalDate.now().format(DATE_FORMATTER);
-        String coverTextColor = isLightColor(primaria) ? neutraEscura : "#FFFFFF";
-        String coverMutedColor = isLightColor(primaria) ? secundaria : "#E2E8F0";
+        String coverTextColor = ColorMath.isLight(primaria) ? neutraEscura : "#FFFFFF";
+        String coverMutedColor = ColorMath.isLight(primaria) ? secundaria : "#E2E8F0";
 
         String css = """
                 @page {
@@ -500,41 +486,10 @@ public class PdfManualGenerator {
     }
 
     static String normalizeHex(String rawHex, String fallbackHex) {
-        if (rawHex == null || rawHex.isBlank()) {
-            return fallbackHex;
-        }
-        String trimmed = rawHex.trim();
-        if (HEX_PATTERN.matcher(trimmed).matches()) {
-            return (trimmed.startsWith("#") ? trimmed : "#" + trimmed).toUpperCase();
-        }
-        if (SHORT_HEX_PATTERN.matcher(trimmed).matches()) {
-            String digits = trimmed.startsWith("#") ? trimmed.substring(1) : trimmed;
-            return ("#" + digits.charAt(0) + digits.charAt(0)
-                    + digits.charAt(1) + digits.charAt(1)
-                    + digits.charAt(2) + digits.charAt(2)).toUpperCase();
-        }
-        return fallbackHex;
-    }
-
-    private static boolean isLightColor(String hex) {
-        String clean = hex.startsWith("#") ? hex.substring(1) : hex;
-        int r = Integer.parseInt(clean.substring(0, 2), 16);
-        int g = Integer.parseInt(clean.substring(2, 4), 16);
-        int b = Integer.parseInt(clean.substring(4, 6), 16);
-        double luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0;
-        return luminance > 0.62;
+        return ColorMath.normalizeHex(rawHex, fallbackHex);
     }
 
     private static String nonBlankOrDefault(String value, String fallback) {
         return (value == null || value.isBlank()) ? fallback : value.trim();
-    }
-
-    private static String escapeXml(String input) {
-        return input
-                .replace("&", "&amp;")
-                .replace("<", "&lt;")
-                .replace(">", "&gt;")
-                .replace("\"", "&quot;")
-                .replace("'", "&#39;");
     }
 }

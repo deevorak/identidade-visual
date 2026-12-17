@@ -5,6 +5,7 @@ import br.com.identidadevisual.dto.ChatResponse;
 import br.com.identidadevisual.dto.ManualArtifactResponse;
 import br.com.identidadevisual.dto.ReferenceFileResponse;
 import br.com.identidadevisual.service.VisualIdentityAgentService;
+import br.com.identidadevisual.service.VisualIdentityAgentService.BrandKitBundle;
 import br.com.identidadevisual.service.VisualIdentityAgentService.ChatTurnResult;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -26,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
 
@@ -55,6 +57,20 @@ public class AgentInteractionController {
                 List.of()
         );
         return toChatResponse(result);
+    }
+
+    @PostMapping(
+            value = "/messages/stream",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.TEXT_EVENT_STREAM_VALUE
+    )
+    @Tag(name = "Conversa com o Agente")
+    @Operation(summary = "Envia uma mensagem JSON e recebe eventos progressivos via Server-Sent Events (SSE)")
+    public SseEmitter streamTextMessage(
+            @PathVariable String sessionId,
+            @Valid @RequestBody ChatMessageRequest request
+    ) {
+        return agentService.streamMessage(sessionId, request.userId(), request.message());
     }
 
     @PostMapping(value = "/messages/multipart", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -109,20 +125,34 @@ public class AgentInteractionController {
     @Operation(summary = "Lista os manuais de identidade visual em PDF gerados na sessao")
     public List<ManualArtifactResponse> listManuals(
             @PathVariable String sessionId,
-            @RequestParam(defaultValue = VisualIdentityAgentService.DEFAULT_USER_ID) String userId
+            @RequestParam(required = false) String userId
     ) {
         return agentService.listManuals(sessionId, userId).stream()
                 .map(ManualArtifactResponse::from)
                 .toList();
     }
 
+    @GetMapping(value = "/manuals/bundle.zip", produces = "application/zip")
+    @Tag(name = "Manuais PDF")
+    @Operation(summary = "Baixa todo o Brand Kit da sessao empacotado em um unico arquivo ZIP")
+    public ResponseEntity<byte[]> downloadBrandKitBundle(
+            @PathVariable String sessionId,
+            @RequestParam(required = false) String userId
+    ) {
+        BrandKitBundle bundle = agentService.buildManualsBundleZip(sessionId, userId);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType("application/zip"));
+        headers.setContentDisposition(ContentDisposition.attachment().filename(bundle.filename()).build());
+        return new ResponseEntity<>(bundle.zipBytes(), headers, HttpStatus.OK);
+    }
+
     @GetMapping(value = "/manuals/{artifactName}")
     @Tag(name = "Manuais PDF")
-    @Operation(summary = "Baixa o arquivo gerado do manual (PDF, CSS tokens, DESIGN.md, SVG ou preview PNG)")
+    @Operation(summary = "Baixa o arquivo gerado do manual (PDF, CSS tokens, W3C tokens.json, DESIGN.md, SVG ou preview PNG)")
     public ResponseEntity<byte[]> downloadManual(
             @PathVariable String sessionId,
             @PathVariable String artifactName,
-            @RequestParam(defaultValue = VisualIdentityAgentService.DEFAULT_USER_ID) String userId
+            @RequestParam(required = false) String userId
     ) {
         byte[] fileBytes = agentService.loadManualPdf(sessionId, userId, artifactName);
         HttpHeaders headers = new HttpHeaders();
@@ -136,6 +166,9 @@ public class AgentInteractionController {
         if (lower.endsWith(".css")) {
             return MediaType.parseMediaType("text/css;charset=UTF-8");
         }
+        if (lower.endsWith(".json")) {
+            return MediaType.APPLICATION_JSON;
+        }
         if (lower.endsWith(".md")) {
             return MediaType.parseMediaType("text/markdown;charset=UTF-8");
         }
@@ -144,6 +177,9 @@ public class AgentInteractionController {
         }
         if (lower.endsWith(".png")) {
             return MediaType.IMAGE_PNG;
+        }
+        if (lower.endsWith(".zip")) {
+            return MediaType.parseMediaType("application/zip");
         }
         return MediaType.APPLICATION_PDF;
     }

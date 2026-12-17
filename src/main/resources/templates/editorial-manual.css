@@ -1,0 +1,128 @@
+@page { size: 297mm 210mm; margin: 0; }
+* { box-sizing: border-box; }
+body {
+    margin: 0; padding: 0;
+    font-family: "BrandBody", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 8.4pt; line-height: 1.38;
+    color: {{inkMain}}; background-color: {{pageBg}};
+}
+.slide {
+    width: 297mm; height: 209mm;
+    position: relative; overflow: hidden;
+    page-break-after: always;
+    background-color: {{pageBg}};
+    padding: 10mm 13mm 11mm 13mm;
+}
+.slide-last { page-break-after: auto; }
+.cover-slide {
+    background-color: {{coverBg}};
+    color: {{coverText}};
+    padding: 14mm 15mm 12mm 15mm;
+}
+.top-accent-strip {
+    position: absolute; top: 0; left: 0; width: 297mm; height: 1.4mm;
+    background-color: {{coverAccent}};
+}
+.hdr {
+    border-bottom: 0.6pt solid {{borderCol}};
+    padding-bottom: 2.2mm; margin-bottom: 3.2mm;
+}
+.hdr-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.hdr-left { font-size: 6.8pt; font-weight: bold; color: {{inkMuted}}; letter-spacing: 0.7pt; text-transform: uppercase; }
+.hdr-right { font-size: 6.8pt; font-weight: bold; color: {{accLightReadable}}; letter-spacing: 0.8pt; text-transform: uppercase; text-align: right; }
+.pg-title {
+    font-family: {{displayFamily}};
+    font-size: 17.5pt; font-weight: bold; color: {{inkMain}};
+    margin: 0 0 1.4mm 0; line-height: 1.15;
+}
+.pg-sub {
+    font-size: 8.4pt; color: {{inkMuted}}; margin: 0 0 3.8mm 0; line-height: 1.32;
+}
+.ftr {
+    position: absolute; left: 13mm; right: 13mm; bottom: 5.5mm;
+    border-top: 0.6pt solid {{borderCol}}; padding-top: 2mm;
+}
+.ftr-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.ftr-left { font-size: 6.9pt; color: {{inkMuted}}; }
+.ftr-right { font-size: 6.9pt; font-weight: bold; color: {{inkMain}}; text-align: right; }
+
+table.grid { width: 100%; border-collapse: separate; border-spacing: 3.6mm 0; margin: 0 -3.6mm; table-layout: fixed; }
+table.grid td.col { vertical-align: top; padding: 0; }
+table.grid-tight { width: 100%; border-collapse: separate; border-spacing: 2.6mm 0; margin: 0 -2.6mm; table-layout: fixed; }
+table.grid-tight td.col { vertical-align: top; padding: 0; }
+
+.card {
+    background-color: #FFFFFF;
+    border: 0.7pt solid {{borderCol}};
+    border-radius: {{radius}}px;
+    padding: 3.5mm 4mm;
+    margin-bottom: 3.2mm;
+}
+.card-surface { background-color: {{surfaceBg}}; }
+.card-dark {
+    background-color: {{bgCanvasDark}}; color: {{textoDark}};
+    border: 0.7pt solid #263449;
+    border-radius: {{radius}}px;
+    padding: 3.5mm 4mm;
+    margin-bottom: 3.2mm;
+}
+.bar-top-prim { border-top: 2.2pt solid {{accLight}}; }
+.bar-top-sec { border-top: 2.2pt solid {{accSecLight}}; }
+.bar-top-cyan { border-top: 2.2pt solid {{destaqueDark}}; }
+
+.card-title {
+    font-size: 7.5pt; font-weight: bold; letter-spacing: 0.5pt;
+    text-transform: uppercase; color: {{inkMain}};
+    border-bottom: 0.5pt solid {{borderCol}};
+    padding-bottom: 1.6mm; margin: 0 0 2.5mm 0;
+}
+.card-title-dark {
+    font-size: 7.5pt; font-weight: bold; letter-spacing: 0.5pt;
+    text-transform: uppercase; color: {{destaqueDark}};
+    border-bottom: 0.5pt solid #263449;
+    padding-bottom: 1.6mm; margin: 0 0 2.5mm 0;
+}
+.eyebrow {
+    font-size: 6.8pt; font-weight: bold; letter-spacing: 0.7pt;
+    text-transform: uppercase; color: {{accLightReadable}}; margin: 0 0 0.8mm 0;
+}
+.mono { font-family: "BrandMono", monospace; }
+.display { font-family: {{displayFamily}}; }
+.badge {
+    display: inline-block; padding: 0.8mm 2.2mm;
+    font-size: 6.6pt; font-weight: bold;
+    background-color: {{surfaceBg}}; color: {{accLightReadable}};
+    border: 0.5pt solid {{borderCol}}; border-radius: {{radius}}px;
+    margin-right: 1.5mm; margin-bottom: 1mm;
+}
+.badge-ok { background-color: #E6F4F1; color: {{accSecLight}}; border: 0.5pt solid {{accSecLight}}; }
+.badge-err { background-color: #FEF2F2; color: {{erroLight}}; border: 0.5pt solid {{erroLight}}; }
+
+table.data { width: 100%; border-collapse: collapse; font-size: 7.3pt; }
+table.data th {
+    background-color: {{bgCanvasDark}}; color: {{textoDark}};
+    text-align: left; padding: 1.8mm 2.4mm; font-size: 6.8pt;
+    text-transform: uppercase; letter-spacing: 0.4pt;
+}
+table.data td { padding: 1.7mm 2.4mm; border-bottom: 0.4pt solid {{borderCol}}; vertical-align: top; }
+table.data tr.alt td { background-color: {{surfaceBg}}; }
+
+.code-box {
+    background-color: {{bgCanvasDark}}; color: {{textoDark}};
+    border: 0.7pt solid #263449; border-top: 2.2pt solid {{destaqueDark}};
+    border-radius: {{radius}}px; padding: 3mm 3.5mm;
+    font-family: "BrandMono", monospace; font-size: 6.5pt; line-height: 1.38;
+    white-space: pre-wrap;
+}
+.btn-sim {
+    display: inline-block; padding: 1.4mm 3.2mm;
+    font-size: 7pt; font-weight: bold; border-radius: {{radius}}px;
+    margin-right: 1.8mm;
+}
+.input-sim {
+    border: 0.8pt solid {{borderCol}}; border-radius: {{radius}}px;
+    padding: 1.3mm 2.2mm; font-size: 7pt; background-color: #FFFFFF;
+}
+ul.clean { margin: 0; padding-left: 3.6mm; }
+ul.clean li { margin-bottom: 1.2mm; }
+p.tight { margin: 0 0 1.8mm 0; }

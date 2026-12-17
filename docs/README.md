@@ -5,9 +5,9 @@ Bem-vindo à documentação técnica e operacional do **Agente de Manual de Iden
 O agente atua como **Diretor de Arte Sênior, Estrategista de Marca e Arquiteto de UI**, conduzindo clientes desde o diagnóstico de posicionamento até a entrega de um pacote completo e pronto para uso em produção:
 
 - **Manual Editorial em PDF (16 páginas em A4 Paisagem)** com diagramação profissional, fontes embutidas, malha construtiva `8×8`, matriz WCAG 2.1, mockups Dark/Light, arquitetura de interface e guia de redes sociais.
-- **Tokens CSS (`design-tokens-<slug>.css`)** prontos para uso com suporte nativo a `light-dark()`, `.light` / `.dark` e comentário de integração Tailwind v4.
+- **Tokens CSS & W3C JSON (`design-tokens-<slug>.css` e `design-tokens-<slug>.tokens.json`)** prontos para uso com suporte a `light-dark()`, `.light` / `.dark`, Tailwind v4 e Figma/Tokens Studio.
 - **Especificação em Markdown (`DESIGN-<slug>.md`)** com frontmatter YAML, paleta, tabela de contraste WCAG e tipografia.
-- **Logotipo vetorial (`logo-monograma-<slug>.svg`)** sanitizado em SVG puro.
+- **Logotipos vetoriais (`logo-monograma-dark/light-<slug>.svg` e `logo-horizontal-dark/light/mono-<slug>.svg`)** sanitizados em SVG puro + download único em **Brand Kit `.zip`**.
 - **Previews em PNG (`preview-<base>-pXX.png`)** renderizados via Apache PDFBox para inspeção visual automatizada (QA) antes da resposta final.
 
 ---
@@ -17,10 +17,11 @@ O agente atua como **Diretor de Arte Sênior, Estrategista de Marca e Arquiteto 
 | Documento | O que você encontra |
 | :--- | :--- |
 | **[Arquitetura, Skills e Fluxo Consultivo](arquitetura-e-fluxo.md)** | Visão em camadas, diagramas Mermaid de arquitetura e sequência, fluxo das 3 Fases (Briefing → Checkpoint → PDF) e papel das 2 skills (`identidade-visual` e `frontend-design`). |
-| **[Catálogo de Ferramentas ADK](ferramentas-adk.md)** | Detalhamento técnico das 6 ferramentas determinísticas em Java + `load_skill` e `load_artifacts`, com contratos, limites, exemplos JSON e schema do `BrandManualSpec`. |
+| **[Catálogo de Ferramentas ADK](ferramentas-adk.md)** | Detalhamento técnico das 10 ferramentas determinísticas em Java + `load_skill` e `load_artifacts`, com contratos, limites, exemplos JSON e schema do `BrandManualSpec`. |
 | **[Referência da API REST e Erros](api-rest.md)** | Todos os endpoints HTTP (sessões, chat JSON/multipart, referências, manuais e skills), DTOs de requisição/resposta, exemplos `curl` e catálogo de erros RFC 7807 (`ProblemDetail`). |
 | **[Exemplos Práticos e Didáticos de Uso](exemplos-de-uso.md)** | Passo a passo comentado: uso na ADK Web Dev UI (`/dev-ui/`), rebranding por URL, envio multimodal com referências, scripts Bash/Python e dicas de prompting. |
 | **[Configuração, Operação e Segurança](configuracao-e-seguranca.md)** | Variáveis de ambiente, Google AI Studio vs. Vertex AI, Docker Compose em produção, camadas de hardening (anti-SSRF, sanitização SVG/HTML, Dev UI toggle) e troubleshooting. |
+| **[Relatório de Qualidade e Evolução do Agente](reports/relatorio-qualidade-e-evolucao-agente.md)** | Auditoria técnica de qualidade do código, riscos identificados (isolamento, memória, concorrência), melhorias arquiteturais e roadmap de novas capacidades do agente. |
 
 ---
 

@@ -129,11 +129,12 @@ sequenceDiagram
      - Pergunta explícita de validação para aprovação ou ajustes.
 
 3. **Fase 3 — Geração dos Entregáveis e QA Visual:**
-   - Após aprovação, o agente chama `gerarManualEditorial16PaginasPdf(specJson)` gerando:
+   - Após aprovação, o agente valida o JSON com `validarEspecificacaoManual(specJson)` e chama `gerarManualEditorial16PaginasPdf(specJson)` gerando (além do endpoint agregado `manuals/bundle.zip`):
      1. `manual-identidade-visual-<slug>-v<versao>.pdf` — **16 páginas A4 Paisagem** (`297mm × 210mm`) com fontes TrueType embutidas (`Ubuntu`, `Liberation Serif`, `Roboto` e `DejaVu Sans Mono` em `src/main/resources/fonts/`).
      2. `design-tokens-<slug>.css` — variáveis CSS completas para modos Light e Dark.
-     3. `DESIGN-<slug>.md` — resumo estruturado do Design System com frontmatter YAML e tabela WCAG.
-     4. `logo-monograma-<slug>.svg` — símbolo vetorial em SVG pronto para uso.
+     3. `design-tokens-<slug>.tokens.json` — tokens no padrão **W3C Design Tokens** (`$type`/`$value`).
+     4. `DESIGN-<slug>.md` — resumo estruturado do Design System com frontmatter YAML e tabela WCAG.
+     5. `logo-monograma-dark/light-<slug>.svg` e `logo-horizontal-dark/light/mono-<slug>.svg` — variações vetoriais sanitizadas em SVG.
    - Em seguida, chama `renderizarPreviewPaginasPdf(artifactName, "1,5,8,12,15,16")` e `load_artifacts` para inspecionar visualmente os PNGs gerados antes de responder ao usuário com os links de download.
 
 ---

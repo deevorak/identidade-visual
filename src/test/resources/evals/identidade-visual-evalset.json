@@ -1,0 +1,41 @@
+[
+  {
+    "id": "cenario_briefing_com_url",
+    "description": "Usuario informa URL da marca e pede alinhamento com validacao cromatica.",
+    "userPrompt": "Analise a marca Rocha Tech e gere a paleta harmonica a partir da cor #060D1A validando o contraste.",
+    "requiresPngArtifact": false,
+    "expectedTrajectory": [
+      "load_skill",
+      "gerarPaletaHarmonica",
+      "analisarCorEContrasteWcag"
+    ],
+    "expectedFinalReplyContains": "Rocha Tech"
+  },
+  {
+    "id": "cenario_logo_imagem_referencia",
+    "description": "Usuario anexa uma imagem PNG de logo para extrair a paleta real antes de propor harmonias.",
+    "userPrompt": "Anexei o logo atual em PNG. Extraia as cores reais, gere a paleta harmonica e valide WCAG.",
+    "requiresPngArtifact": true,
+    "expectedTrajectory": [
+      "load_skill",
+      "listarArquivosReferencia",
+      "extrairPaletaDeImagem",
+      "gerarPaletaHarmonica"
+    ],
+    "expectedFinalReplyContains": "#060D1A"
+  },
+  {
+    "id": "cenario_modo_direto_manual_completo",
+    "description": "Usuario envia briefing completo em modo direto: valida spec, gera PDF 16p, renderiza previews PNG e executa load_artifacts.",
+    "userPrompt": "Gere imediatamente o manual editorial 16 paginas da marca Brasa & Grao, valide antes e faca o QA visual.",
+    "requiresPngArtifact": false,
+    "expectedTrajectory": [
+      "load_skill",
+      "validarEspecificacaoManual",
+      "gerarManualEditorial16PaginasPdf",
+      "renderizarPreviewPaginasPdf",
+      "load_artifacts"
+    ],
+    "expectedFinalReplyContains": "manual-identidade-visual-brasa-grao-v1-0.pdf"
+  }
+]

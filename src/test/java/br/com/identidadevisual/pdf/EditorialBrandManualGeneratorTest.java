@@ -10,8 +10,6 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.junit.jupiter.api.Test;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -176,12 +174,39 @@ class EditorialBrandManualGeneratorTest {
 
         String svg = artifactsGenerator.generateMonogramSvg(spec, true);
         assertThat(svg).contains("<svg").contains("#0B1324");
+    }
 
-        // Se existir pasta scratch da sessao, exporta uma copia para inspecao visual opcional
-        Path scratchPdf = Path.of("/home/carlos-rocha/.gemini/antigravity-cli/brain/d13d7171-f278-431e-81b5-daa98d8fdb9c/scratch/agente-java-teste.pdf");
-        if (Files.exists(scratchPdf.getParent())) {
-            Files.write(scratchPdf, pdf);
-        }
+    @Test
+    void shouldEscapeCssAndYamlFrontmatterInGeneratedArtifacts() {
+        BrandManualSpec dirty = new BrandManualSpec(
+                "Marca */ \"Injetada\"\ncolorMode: DARK",
+                null, "1.0\n", "Dez*/2026", null, null, null, null,
+                null, null, null, null, null, null,
+                "dark", "sans", 4,
+                "Big */ \"Idea\"\nevil: true", null, null, null,
+                null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null, null,
+                "Sora'; } body { display: none; }", null, null,
+                "Plus Jakarta\\Sans'", null, null, null, null,
+                null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null, null
+        );
+
+        String css = artifactsGenerator.generateDesignTokensCss(dirty);
+        assertThat(css)
+                .doesNotContain("Marca */")
+                .doesNotContain("body { display: none; }")
+                .contains("Sora\\'  body  display: none");
+
+        String md = artifactsGenerator.generateDesignMarkdown(dirty);
+        String frontmatter = md.substring(0, md.indexOf("\n---\n") + 5);
+        assertThat(frontmatter)
+                .contains("name: \"Marca */ \\\"Injetada\\\" colorMode: DARK — Big */ \\\"Idea\\\" evil: true\"")
+                .doesNotContain("\nevil: true");
     }
 
     @Test

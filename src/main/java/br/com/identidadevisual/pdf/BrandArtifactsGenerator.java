@@ -1,5 +1,8 @@
 package br.com.identidadevisual.pdf;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Attribute;
 import org.jsoup.nodes.Document;
@@ -7,8 +10,10 @@ import org.jsoup.nodes.Element;
 import org.jsoup.parser.Parser;
 import org.springframework.stereotype.Component;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
@@ -19,6 +24,8 @@ import java.util.regex.Pattern;
 public class BrandArtifactsGenerator {
 
     private static final Pattern EXTERNAL_CSS_URL_PATTERN = Pattern.compile("url\\(\\s*['\"]?(?!#)", Pattern.CASE_INSENSITIVE);
+    private static final ObjectMapper TOKENS_JSON_MAPPER = new ObjectMapper()
+            .enable(SerializationFeature.INDENT_OUTPUT);
 
     public String generateDesignTokensCss(BrandManualSpec raw) {
         BrandManualSpec s = raw.resolved();
@@ -149,11 +156,14 @@ public class BrandArtifactsGenerator {
                 }
                 */
                 """.formatted(
-                s.nomeMarca(), s.bigIdea(), s.modoPadrao().toUpperCase(Locale.ROOT),
-                s.versao(), s.data(),
+                sanitizeCssComment(s.nomeMarca()),
+                sanitizeCssComment(s.bigIdea()),
+                sanitizeCssComment(s.modoPadrao().toUpperCase(Locale.ROOT)),
+                sanitizeCssComment(s.versao()),
+                sanitizeCssComment(s.data()),
                 s.modoPadrao().toLowerCase(Locale.ROOT),
-                s.fonteDisplay(), dispFallback,
-                s.fonteCorpo(), bodyFallback,
+                escapeCssQuoted(s.fonteDisplay()), dispFallback,
+                escapeCssQuoted(s.fonteCorpo()), bodyFallback,
                 r, r, r,
                 s.primaria(), s.secundaria(), s.destaqueLight(), s.accentSecundarioLight(),
                 s.bgCanvasLight(), s.bgSurfaceLight(), s.textoLight(), s.mutedLight(),
@@ -184,17 +194,17 @@ public class BrandArtifactsGenerator {
 
         StringBuilder sb = new StringBuilder();
         sb.append("---\n");
-        sb.append("name: \"").append(s.nomeMarca()).append(" — ").append(s.bigIdea()).append("\"\n");
-        sb.append("version: \"").append(s.versao()).append("\"\n");
-        sb.append("colorMode: \"").append(s.modoPadrao().toUpperCase(Locale.ROOT)).append("\"\n");
-        sb.append("headlineFont: \"").append(s.fonteDisplay()).append("\"\n");
-        sb.append("bodyFont: \"").append(s.fonteCorpo()).append("\"\n");
+        sb.append("name: \"").append(escapeYamlQuoted(s.nomeMarca())).append(" — ").append(escapeYamlQuoted(s.bigIdea())).append("\"\n");
+        sb.append("version: \"").append(escapeYamlQuoted(s.versao())).append("\"\n");
+        sb.append("colorMode: \"").append(escapeYamlQuoted(s.modoPadrao().toUpperCase(Locale.ROOT))).append("\"\n");
+        sb.append("headlineFont: \"").append(escapeYamlQuoted(s.fonteDisplay())).append("\"\n");
+        sb.append("bodyFont: \"").append(escapeYamlQuoted(s.fonteCorpo())).append("\"\n");
         sb.append("borderRadius: \"").append(s.raioBordaPx()).append("px\"\n");
         sb.append("colors:\n");
-        sb.append("  primary: \"").append(s.primaria()).append("\"\n");
-        sb.append("  secondary: \"").append(s.secundaria()).append("\"\n");
-        sb.append("  accentLight: \"").append(s.destaqueLight()).append("\"\n");
-        sb.append("  accentDark: \"").append(s.destaqueDark()).append("\"\n");
+        sb.append("  primary: \"").append(escapeYamlQuoted(s.primaria())).append("\"\n");
+        sb.append("  secondary: \"").append(escapeYamlQuoted(s.secundaria())).append("\"\n");
+        sb.append("  accentLight: \"").append(escapeYamlQuoted(s.destaqueLight())).append("\"\n");
+        sb.append("  accentDark: \"").append(escapeYamlQuoted(s.destaqueDark())).append("\"\n");
         sb.append("---\n\n");
         sb.append("# DESIGN.md — ").append(s.nomeMarca()).append("\n\n");
         sb.append("## 1. Posicionamento & Big Idea\n");
@@ -220,6 +230,109 @@ public class BrandArtifactsGenerator {
         sb.append("- **Subtítulo:** ").append(s.heroSubtitulo()).append("\n");
         sb.append("- **CTA Primário:** ").append(s.ctaPrimario()).append(" | **CTA Secundário:** ").append(s.ctaSecundario()).append("\n");
         return sb.toString();
+    }
+
+    public String generateW3cDesignTokensJson(BrandManualSpec raw) {
+        BrandManualSpec s = raw.resolved();
+        String dispFallback = "serif".equalsIgnoreCase(s.estiloDisplay())
+                ? "Georgia, Times New Roman, serif"
+                : "system-ui, -apple-system, Segoe UI, sans-serif";
+        String bodyFallback = "system-ui, -apple-system, Segoe UI, sans-serif";
+
+        Map<String, Object> root = new LinkedHashMap<>();
+        root.put("$description", s.nomeMarca() + " — W3C Design Tokens (v" + s.versao()
+                + ", modo padrao: " + s.modoPadrao().toUpperCase(Locale.ROOT) + ")");
+
+        Map<String, Object> brandColors = new LinkedHashMap<>();
+        brandColors.put("primary", token("color", s.primaria(), "Cor institucional primaria"));
+        brandColors.put("secondary", token("color", s.secundaria(), "Cor institucional secundaria"));
+        brandColors.put("accentLight", token("color", s.destaqueLight(), "Cor de destaque CTA em Light Mode"));
+        brandColors.put("accentDark", token("color", s.destaqueDark(), "Cor de destaque CTA em Dark Mode"));
+        brandColors.put("accentSecondaryLight", token("color", s.accentSecundarioLight(), "Acento secundario Light Mode"));
+        brandColors.put("accentSecondaryDark", token("color", s.accentSecundarioDark(), "Acento secundario Dark Mode"));
+
+        Map<String, Object> lightColors = new LinkedHashMap<>();
+        lightColors.put("bgCanvas", token("color", s.bgCanvasLight(), "Fundo principal Light Mode"));
+        lightColors.put("bgSurface", token("color", s.bgSurfaceLight(), "Superficie de cartoes Light Mode"));
+        lightColors.put("inkPrimary", token("color", s.textoLight(), "Texto principal Light Mode"));
+        lightColors.put("inkMuted", token("color", s.mutedLight(), "Texto secundario Light Mode"));
+        lightColors.put("statusSuccess", token("color", s.sucessoLight(), "Estado de sucesso Light Mode"));
+        lightColors.put("statusError", token("color", s.erroLight(), "Estado de erro Light Mode"));
+
+        Map<String, Object> darkColors = new LinkedHashMap<>();
+        darkColors.put("bgCanvas", token("color", s.bgCanvasDark(), "Fundo principal Dark Mode"));
+        darkColors.put("bgSurface", token("color", s.bgSurfaceDark(), "Superficie secundaria Dark Mode"));
+        darkColors.put("bgCard", token("color", s.bgCardDark(), "Superficie de cartoes Dark Mode"));
+        darkColors.put("inkPrimary", token("color", s.textoDark(), "Texto principal Dark Mode"));
+        darkColors.put("inkMuted", token("color", s.mutedDark(), "Texto secundario Dark Mode"));
+        darkColors.put("statusSuccess", token("color", s.sucessoDark(), "Estado de sucesso Dark Mode"));
+        darkColors.put("statusError", token("color", s.erroDark(), "Estado de erro Dark Mode"));
+
+        Map<String, Object> primaryScale = new LinkedHashMap<>();
+        for (Map.Entry<String, String> step : ColorMath.generateTonalScale(s.primaria()).entrySet()) {
+            primaryScale.put(step.getKey(), token("color", step.getValue(), "Escala tonal primaria " + step.getKey()));
+        }
+
+        Map<String, Object> colorGroup = new LinkedHashMap<>();
+        colorGroup.put("brand", brandColors);
+        colorGroup.put("light", lightColors);
+        colorGroup.put("dark", darkColors);
+        colorGroup.put("scale", Map.of("primary", primaryScale));
+        root.put("color", colorGroup);
+
+        Map<String, Object> fontFamily = new LinkedHashMap<>();
+        fontFamily.put("display", token("fontFamily", List.of(s.fonteDisplay(), dispFallback), "Tipografia Display e Titulos"));
+        fontFamily.put("body", token("fontFamily", List.of(s.fonteCorpo(), bodyFallback), "Tipografia Corpo e UI"));
+        fontFamily.put("mono", token("fontFamily", List.of("JetBrains Mono", "ui-monospace", "monospace"), "Tipografia Tecnica / Codigo"));
+
+        Map<String, Object> fontSize = new LinkedHashMap<>();
+        fontSize.put("display", token("dimension", "60px", null));
+        fontSize.put("h1", token("dimension", "44px", null));
+        fontSize.put("h2", token("dimension", "36px", null));
+        fontSize.put("h3", token("dimension", "24px", null));
+        fontSize.put("body", token("dimension", "17px", null));
+        fontSize.put("sm", token("dimension", "14px", null));
+        fontSize.put("xs", token("dimension", "12px", null));
+
+        Map<String, Object> typography = new LinkedHashMap<>();
+        typography.put("fontFamily", fontFamily);
+        typography.put("fontSize", fontSize);
+        root.put("typography", typography);
+
+        String radiusPx = s.raioBordaPx() + "px";
+        Map<String, Object> radius = new LinkedHashMap<>();
+        radius.put("sm", token("dimension", radiusPx, "Raio pequeno"));
+        radius.put("md", token("dimension", radiusPx, "Raio padrao"));
+        radius.put("lg", token("dimension", radiusPx, "Raio de cartoes"));
+
+        Map<String, Object> spacing = new LinkedHashMap<>();
+        spacing.put("xs", token("dimension", "4px", null));
+        spacing.put("sm", token("dimension", "8px", null));
+        spacing.put("md", token("dimension", "16px", null));
+        spacing.put("lg", token("dimension", "24px", null));
+        spacing.put("xl", token("dimension", "40px", null));
+        spacing.put("2xl", token("dimension", "64px", null));
+
+        Map<String, Object> dimension = new LinkedHashMap<>();
+        dimension.put("radius", radius);
+        dimension.put("spacing", spacing);
+        root.put("dimension", dimension);
+
+        try {
+            return TOKENS_JSON_MAPPER.writeValueAsString(root);
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException("Falha ao serializar W3C Design Tokens JSON: " + ex.getMessage(), ex);
+        }
+    }
+
+    private static Map<String, Object> token(String type, Object value, String description) {
+        Map<String, Object> entry = new LinkedHashMap<>();
+        entry.put("$type", type);
+        entry.put("$value", value);
+        if (description != null && !description.isBlank()) {
+            entry.put("$description", description);
+        }
+        return entry;
     }
 
     public String generateMonogramSvg(BrandManualSpec raw, boolean dark) {
@@ -337,6 +450,41 @@ public class BrandArtifactsGenerator {
                 """.formatted(r, bg, r, border, topBar, node, fg, escapeXml(s.monogramaLetras()));
     }
 
+    static String sanitizeCssComment(String s) {
+        if (s == null) {
+            return "";
+        }
+        return s.replace("*/", "* /")
+                .replace("\r", " ")
+                .replace("\n", " ")
+                .trim();
+    }
+
+    static String escapeCssQuoted(String s) {
+        if (s == null) {
+            return "";
+        }
+        return s.replace("\\", "\\\\")
+                .replace("'", "\\'")
+                .replace("\r", " ")
+                .replace("\n", " ")
+                .replace(";", "")
+                .replace("{", "")
+                .replace("}", "")
+                .trim();
+    }
+
+    static String escapeYamlQuoted(String s) {
+        if (s == null) {
+            return "";
+        }
+        return s.replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\r", " ")
+                .replace("\n", " ")
+                .trim();
+    }
+
     static String escapeXml(String s) {
         if (s == null) {
             return "";
@@ -379,7 +527,7 @@ public class BrandArtifactsGenerator {
         }
     }
 
-    private static boolean hasUnsafeCssValue(String css) {
+    static boolean hasUnsafeCssValue(String css) {
         if (css == null || css.isBlank()) {
             return false;
         }

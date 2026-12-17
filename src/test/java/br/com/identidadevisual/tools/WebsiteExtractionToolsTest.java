@@ -2,7 +2,10 @@ package br.com.identidadevisual.tools;
 
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
@@ -106,5 +109,45 @@ class WebsiteExtractionToolsTest {
 
         URI allowed = WebsiteExtractionTools.resolveAndValidateRedirect(origin, "https://93.184.216.34/next");
         assertThat(allowed.toString()).isEqualTo("https://93.184.216.34/next");
+    }
+
+    @Test
+    void shouldBoundStreamReadingToMaxChars() throws IOException {
+        byte[] largePayload = "A".repeat(20_000).getBytes(StandardCharsets.UTF_8);
+        String result = WebsiteExtractionTools.readBoundedUtf8(new ByteArrayInputStream(largePayload), 1200);
+
+        assertThat(result).hasSize(1200);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldCompareMultipleCompetitorsAndIdentifySharedPatterns() {
+        Map<String, Object> comp1 = tools.extractFromHtmlAndCss(
+                "https://concorrente-a.com/",
+                "<html><head><title>Concorrente A</title><meta name='color-scheme' content='light'></head>"
+                        + "<body><h1>Consultoria Cloud</h1><a class='btn'>Agendar</a></body></html>",
+                ":root { --primary: #1D4ED8; --bg: #FFFFFF; font-family: 'Inter', sans-serif; }",
+                null
+        );
+        Map<String, Object> comp2 = tools.extractFromHtmlAndCss(
+                "https://concorrente-b.com/",
+                "<html><head><title>Concorrente B</title><meta name='color-scheme' content='light'></head>"
+                        + "<body><h1>Engenharia Digital</h1><a class='btn'>Falar agora</a></body></html>",
+                ":root { --primary: #1D4ED8; --accent: #0EA5E9; font-family: 'Inter', sans-serif; }",
+                null
+        );
+
+        Map<String, Object> comparison = WebsiteExtractionTools.compareExtractedSites(List.of(comp1, comp2));
+        assertThat(comparison).containsEntry("status", "success");
+
+        Map<String, Object> sintese = (Map<String, Object>) comparison.get("sinteseComparativa");
+        assertThat(sintese).containsEntry("totalAnalisados", 2);
+        assertThat(sintese).containsEntry("totalSucesso", 2);
+        assertThat((List<String>) sintese.get("coresComuns")).contains("#1D4ED8");
+        assertThat((List<String>) sintese.get("fontesComuns")).contains("Inter");
+        assertThat((List<String>) sintese.get("oportunidadesDiferenciacao")).isNotEmpty();
+
+        Map<String, Object> blocked = tools.compararSitesConcorrentes("http://127.0.0.1:8080, http://169.254.169.254/");
+        assertThat(blocked).containsEntry("status", "error");
     }
 }

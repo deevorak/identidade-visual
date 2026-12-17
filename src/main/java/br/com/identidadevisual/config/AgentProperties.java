@@ -11,7 +11,8 @@ public record AgentProperties(
         String model,
         String skillsPath,
         String storagePath,
-        long maxFileSizeBytes
+        long maxFileSizeBytes,
+        long turnTimeoutSeconds
 ) {
     public AgentProperties {
         if (appName == null || appName.isBlank()) {
@@ -28,6 +29,9 @@ public record AgentProperties(
         }
         if (maxFileSizeBytes <= 0) {
             maxFileSizeBytes = 15L * 1024 * 1024;
+        }
+        if (turnTimeoutSeconds <= 0) {
+            turnTimeoutSeconds = 120L;
         }
     }
 }

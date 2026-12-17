@@ -13,6 +13,7 @@ A API expõe endpoints REST sob `/api/v1` para gerenciar sessões, enviar arquiv
 | **Sessões** | `DELETE` | `/api/v1/sessions/{sessionId}` | Remove a sessão e seus registros associados (`204 No Content`). |
 | **Skills** | `GET` | `/api/v1/skills` | Lista as skills locais carregadas pelo ADK `SkillToolset` (`200 OK`). |
 | **Chat** | `POST` | `/api/v1/sessions/{sessionId}/messages` | Envia mensagem JSON para o agente (`200 OK`). |
+| **Chat** | `POST` | `/api/v1/sessions/{sessionId}/messages/stream` | Envia mensagem JSON com eventos progressivos via SSE (`text/event-stream`). |
 | **Chat** | `POST` | `/api/v1/sessions/{sessionId}/messages/multipart` | Envia mensagem + arquivos de referência em `multipart/form-data` (`200 OK`). |
 | **Referências** | `POST` | `/api/v1/sessions/{sessionId}/references` | Faz upload prévio de arquivos de referência (`201 Created`). |
 | **Referências** | `GET` | `/api/v1/sessions/{sessionId}/references` | Lista os arquivos de referência da sessão (`200 OK`). |
@@ -159,6 +160,25 @@ Retorna `200 OK` com `ChatResponse` incluindo `attachedReferences`.
 
 ---
 
+### 6.1 Streaming Progressivo (SSE) — `POST /api/v1/sessions/{sessionId}/messages/stream`
+
+- **Consome:** `application/json` (`ChatMessageRequest`)
+- **Produz:** `text/event-stream`
+
+Emite eventos progressivos enquanto o agente executa ferramentas e gera a resposta final:
+- `event: tool_call` → `{"tool": "analisarCorEContrasteWcag"}`
+- `event: message` → `{"text": "...", "finalResponse": false|true}`
+- `event: done` → objeto completo `ChatResponse`
+- `event: error` → `{"message": "..."}` em caso de falha durante a execução.
+
+```bash
+curl -N -X POST "http://localhost:8080/api/v1/sessions/$SESSION_ID/messages/stream" \
+  -H "Content-Type: application/json" \
+  -d '{"userId":"cliente-acme","message":"Gere o manual completo."}'
+```
+
+---
+
 ### 7. Upload Prévio de Referências — `POST /api/v1/sessions/{sessionId}/references`
 
 - **Consome:** `multipart/form-data`
@@ -224,15 +244,34 @@ curl -s "http://localhost:8080/api/v1/sessions/$SESSION_ID/manuals?userId=client
 - **Query param:** `userId` (opcional, padrão `default-user`).
 - **Content-Type automático por extensão:**
   - `.css` → `text/css;charset=UTF-8`
+  - `.json` → `application/json`
   - `.md` → `text/markdown;charset=UTF-8`
   - `.svg` → `image/svg+xml`
   - `.png` → `image/png`
+  - `.zip` → `application/zip`
   - outros (`.pdf`) → `application/pdf`
 - Retorna `Content-Disposition: attachment; filename="<artifactName>"`.
 
 ```bash
 curl -o manual.pdf \
   "http://localhost:8080/api/v1/sessions/$SESSION_ID/manuals/manual-identidade-visual-brasa-e-grao-v1-0.pdf?userId=cliente-acme"
+```
+
+---
+
+### 10.1 Baixar Brand Kit Completo (`.zip`) — `GET /api/v1/sessions/{sessionId}/manuals/bundle.zip`
+
+- **Query param:** `userId` (opcional, padrão `default-user`).
+- **Produces:** `application/zip` (`Content-Disposition: attachment; filename="brand-kit-<slug>.zip"`).
+- **Estrutura do arquivo ZIP:**
+  - Raiz: PDF do manual, `DESIGN-<slug>.md` e `README-BRAND-KIT.txt` com manifesto de tamanhos.
+  - `tokens/`: `design-tokens-<slug>.css` e `design-tokens-<slug>.tokens.json` (W3C DTCG).
+  - `logos/`: variações vetoriais `logo-monograma-dark/light` e `logo-horizontal-dark/light/mono` `.svg`.
+  - `previews/`: PNGs de inspeção visual renderizados na sessão.
+
+```bash
+curl -o brand-kit.zip \
+  "http://localhost:8080/api/v1/sessions/$SESSION_ID/manuals/bundle.zip?userId=cliente-acme"
 ```
 
 ---
@@ -247,9 +286,11 @@ A aplicação habilita `spring.mvc.problemdetails.enabled=true` e usa [GlobalExc
 | `400 Bad Request` | `urn:identidade-visual:error:validation-error` | `Erro de validacao nos dados enviados` | Falha em `@Valid` (ex.: `message` em branco em `ChatMessageRequest`); inclui propriedade `errors`. |
 | `400 Bad Request` | `urn:identidade-visual:error:constraint-violation` | `Parametros da requisicao invalidos` | Violação de `@NotBlank` em `@RequestPart` / parâmetros do controller; inclui `errors`. |
 | `400 Bad Request` | `urn:identidade-visual:error:invalid-argument` | `Requisicao invalida` | Argumento inválido (ex.: tentativa de path traversal no nome do artefato). |
+| `401 Unauthorized` | `urn:identidade-visual:error:unauthorized` | `Autenticacao obrigatoria` | Quando `app.security.api-key-enabled=true` e `X-API-Key` / `Authorization: Bearer` está ausente ou inválido. |
 | `404 Not Found` | `urn:identidade-visual:error:session-not-found` | `Sessao nao encontrada` | `sessionId` inexistente para o `userId` informado. |
 | `404 Not Found` | `urn:identidade-visual:error:artifact-not-found` | `Artefato nao encontrado` | `artifactName` inexistente na sessão informada. |
 | `413 Payload Too Large` | `urn:identidade-visual:error:file-too-large` | `Arquivo excede o tamanho maximo permitido` | Upload excede `spring.servlet.multipart.max-file-size` (`15MB`) ou `max-request-size` (`50MB`). |
+| `429 Too Many Requests` | `urn:identidade-visual:error:rate-limit-exceeded` | `Limite de requisicoes excedido` | Quota por minuto excedida no `RateLimitingFilter` (inclui header `Retry-After`). |
 | `500 Internal Server Error` | `urn:identidade-visual:error:manual-generation-error` | `Erro ao gerar manual PDF` | Falha interna de renderização PDF ou escrita em disco. |
 | `500 Internal Server Error` | `urn:identidade-visual:error:internal-error` | `Erro interno inesperado` | Exceção não mapeada. |
 | `502 Bad Gateway` | `urn:identidade-visual:error:agent-execution-error` | `Falha na execucao do agente ADK` | Erro na execução do `Runner` ou na comunicação com a API Gemini/Vertex AI. |

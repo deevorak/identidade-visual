@@ -28,7 +28,8 @@ public class ReferenceFileTools {
     )
     public Map<String, Object> listarArquivosReferencia(ToolContext toolContext) {
         String sessionId = toolContext.sessionId();
-        List<ReferenceFileMetadata> registered = referenceFileRegistry.listBySession(sessionId);
+        String userId = toolContext.userId();
+        List<ReferenceFileMetadata> registered = referenceFileRegistry.listBySession(userId, sessionId);
         List<String> artifactKeys = toolContext.listArtifacts().blockingGet();
 
         List<Map<String, Object>> files = registered.stream()

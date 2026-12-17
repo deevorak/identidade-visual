@@ -9,6 +9,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -115,6 +118,7 @@ public class ReferenceFileService {
                                 .formatted(sanitizedFilename, ex.getMessage())
                 );
             }
+            validateContentSignature(mimeType, bytes, sanitizedFilename);
 
             String artifactName = buildArtifactName(sanitizedFilename);
             Part modelPart = toModelPart(artifactName, sanitizedFilename, mimeType, description, bytes);
@@ -131,20 +135,23 @@ public class ReferenceFileService {
                     Instant.now(),
                     markAsDelivered
             );
-            registry.register(sessionId, metadata);
+            registry.register(userId, sessionId, metadata);
             stored.add(new StoredReferenceFile(metadata, modelPart));
         }
         return stored;
     }
 
     public List<Part> consumePendingReferenceParts(String sessionId, String userId) {
-        List<ReferenceFileMetadata> pending = registry.listPendingDelivery(sessionId);
+        List<ReferenceFileMetadata> pending = registry.listPendingDelivery(userId, sessionId);
         if (pending.isEmpty()) {
             return List.of();
         }
 
         List<Part> parts = new ArrayList<>();
         for (ReferenceFileMetadata meta : pending) {
+            if (!meta.markDeliveredIfPending()) {
+                continue;
+            }
             Part loaded = artifactService.loadArtifact(
                     properties.appName(), userId, sessionId, meta.artifactName()
             ).blockingGet();
@@ -153,13 +160,12 @@ public class ReferenceFileService {
                 parts.add(Part.fromText(buildReferenceContextHeader(meta)));
                 parts.add(loaded);
             }
-            meta.markDelivered();
         }
         return parts;
     }
 
-    public List<ReferenceFileMetadata> listBySession(String sessionId) {
-        return registry.listBySession(sessionId);
+    public List<ReferenceFileMetadata> listBySession(String userId, String sessionId) {
+        return registry.listBySession(userId, sessionId);
     }
 
     static String sanitizeFilename(String originalFilename) {
@@ -247,6 +253,88 @@ public class ReferenceFileService {
                 textBody
         );
         return Part.fromText(formattedText);
+    }
+
+    static void validateContentSignature(String mimeType, byte[] bytes, String filename) {
+        if (bytes == null || bytes.length == 0) {
+            throw new InvalidReferenceFileException("Arquivo de referencia '%s' esta vazio.".formatted(filename));
+        }
+        switch (mimeType) {
+            case "image/png" -> {
+                if (!startsWith(bytes, (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)) {
+                    throw new InvalidReferenceFileException("Assinatura binaria invalida para PNG em '%s'.".formatted(filename));
+                }
+            }
+            case "image/jpeg" -> {
+                if (!startsWith(bytes, (byte) 0xFF, (byte) 0xD8, (byte) 0xFF)) {
+                    throw new InvalidReferenceFileException("Assinatura binaria invalida para JPEG em '%s'.".formatted(filename));
+                }
+            }
+            case "image/gif" -> {
+                if (!startsWithAscii(bytes, "GIF87a") && !startsWithAscii(bytes, "GIF89a")) {
+                    throw new InvalidReferenceFileException("Assinatura binaria invalida para GIF em '%s'.".formatted(filename));
+                }
+            }
+            case "image/webp" -> {
+                if (bytes.length < 12 || !startsWithAscii(bytes, "RIFF")
+                        || bytes[8] != 'W' || bytes[9] != 'E' || bytes[10] != 'B' || bytes[11] != 'P') {
+                    throw new InvalidReferenceFileException("Assinatura binaria invalida para WEBP em '%s'.".formatted(filename));
+                }
+            }
+            case "application/pdf" -> {
+                if (!startsWithAscii(bytes, "%PDF-")) {
+                    throw new InvalidReferenceFileException("Assinatura binaria invalida para PDF em '%s'.".formatted(filename));
+                }
+            }
+            default -> {
+                for (byte b : bytes) {
+                    if (b == 0) {
+                        throw new InvalidReferenceFileException(
+                                "Arquivo textual '%s' (%s) contem bytes binarios nulos.".formatted(filename, mimeType));
+                    }
+                }
+                String decoded;
+                try {
+                    decoded = StandardCharsets.UTF_8.newDecoder()
+                            .onMalformedInput(CodingErrorAction.REPORT)
+                            .onUnmappableCharacter(CodingErrorAction.REPORT)
+                            .decode(ByteBuffer.wrap(bytes))
+                            .toString();
+                } catch (CharacterCodingException ex) {
+                    throw new InvalidReferenceFileException(
+                            "Arquivo textual '%s' (%s) nao possui codificacao UTF-8 valida.".formatted(filename, mimeType));
+                }
+                if ("image/svg+xml".equals(mimeType) && !decoded.toLowerCase(Locale.ROOT).contains("<svg")) {
+                    throw new InvalidReferenceFileException(
+                            "Arquivo SVG '%s' nao contem elemento <svg> valido.".formatted(filename));
+                }
+            }
+        }
+    }
+
+    private static boolean startsWith(byte[] data, int... prefix) {
+        if (data.length < prefix.length) {
+            return false;
+        }
+        for (int i = 0; i < prefix.length; i++) {
+            if ((data[i] & 0xFF) != (prefix[i] & 0xFF)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean startsWithAscii(byte[] data, String asciiPrefix) {
+        byte[] prefix = asciiPrefix.getBytes(StandardCharsets.US_ASCII);
+        if (data.length < prefix.length) {
+            return false;
+        }
+        for (int i = 0; i < prefix.length; i++) {
+            if (data[i] != prefix[i]) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public static String buildReferenceContextHeader(ReferenceFileMetadata meta) {

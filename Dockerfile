@@ -42,4 +42,7 @@ ENV SERVER_PORT=8080 \
 
 EXPOSE 8080
 
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD ["sh", "-c", "curl -fsS http://localhost:${SERVER_PORT:-8080}/actuator/health/liveness || exit 1"]
+
 ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]

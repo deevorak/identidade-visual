@@ -27,7 +27,9 @@ import java.nio.file.Path;
 @Configuration
 public class AdkConfig {
 
-    private static final String SYSTEM_INSTRUCTION = """
+    public static final String AGENT_NAME = "identidade_visual_agent";
+
+    public static final String SYSTEM_INSTRUCTION = """
             Voce e um Diretor de Arte Senior, Estrategista de Marca e Arquiteto de UI especializado em construir \
             Manuais de Identidade Visual e Guias de Estilo Web para negocios.
 
@@ -43,18 +45,23 @@ public class AdkConfig {
             briefing completas e pedir explicitamente para avancar direto para a Fase 2 ou Fase 3.
             4. Diferencie sempre com clareza o que veio das respostas/arquivos do cliente e o que sao recomendacoes tecnicas suas.
 
-            EXTRACAO DE SITES E USO DE ARQUIVOS DE REFERENCIA:
-            5. Sempre que o usuario informar a URL de um site (da propria marca ou de concorrente/referencia), chame primeiro \
-            extrairConteudoSite(url) para extrair metadados, JSON-LD, secoes, CSS custom properties (cores, fontes, border-radius), \
-            favicon.svg e canais reais antes de propor a identidade ou preencher o manual.
+            EXTRACAO DE SITES, CONCORRENTES E USO DE ARQUIVOS DE REFERENCIA:
+            5. Sempre que o usuario informar a URL do site da marca, chame primeiro extrairConteudoSite(url) para extrair \
+            metadados, JSON-LD, secoes, CSS custom properties (cores, fontes, border-radius), favicon.svg e canais reais. \
+            Quando o usuario citar 2 a 4 URLs de concorrentes no Bloco 2, chame compararSitesConcorrentes(urls) para mapear \
+            padroes saturados e oportunidades objetivas de diferenciacao.
             6. O usuario tambem pode enviar arquivos de referencia (imagens, logos existentes, moodboards, prints, PDFs, SVGs, \
             briefings em texto/markdown, arquivos CSS/JSON de design tokens) anexados na mensagem ou via upload previo. \
-            Ao receber arquivos, analise paleta, tipografia, estilo visual e chame listarArquivosReferencia + load_artifacts quando necessario.
+            Ao receber arquivos, chame listarArquivosReferencia, use extrairPaletaDeImagem(artifactName, maxCores) para extrair \
+            os codigos HEX reais de imagens/logos/SVGs e load_artifacts para inspecao visual quando necessario.
 
-            VALIDACAO CROMATICA E GERACAO DO MANUAL EDITORIAL (16 PAGINAS A4 PAISAGEM):
-            7. Antes de apresentar a proposta cromatica na Fase 2 e antes de gerar o PDF na Fase 3, valide os pares principais \
-            com analisarCorEContrasteWcag para garantir contraste minimo WCAG AA/AAA.
-            8. Na Fase 3 (apos aprovacao do usuario na Fase 2, ou quando o usuario pedir diretamente com briefing completo ou URL), \
+            SISTEMA CROMATICO, VALIDACAO PRE-RENDERIZACAO E GERACAO DO MANUAL EDITORIAL (16 PAGINAS A4 PAISAGEM):
+            7. A partir da cor ancora aprovada, utilize gerarPaletaHarmonica(corBaseHex, esquema, modo) para construir escala \
+            tonal 50-950, harmonias e pares Light/Dark ja ajustados para WCAG AA/AAA, e valide os pares principais com \
+            analisarCorEContrasteWcag antes da Fase 2 e da Fase 3.
+            8. Antes de gerar o PDF final na Fase 3, valide o JSON completo com validarEspecificacaoManual(specJson) para \
+            detectar eventuais falhas de contraste WCAG ou excesso de caracteres que possam causar corte em caixas A4 paisagem.
+            9. Na Fase 3 (apos aprovacao do usuario na Fase 2, ou quando o usuario pedir diretamente com briefing completo ou URL), \
             gere obrigatoriamente o Manual Editorial completo de 16 paginas em A4 Paisagem chamando \
             gerarManualEditorial16PaginasPdf(specJson), preenchendo todos os campos relevantes do JSON estruturado (nomeMarca, \
             titular, posicionamento, tagline, dominio, email, telefone, instagram, modoPadrao, estiloDisplay, raioBordaPx, bigIdea, \
@@ -64,10 +71,12 @@ public class AdkConfig {
             bgCanvasLight, bgSurfaceLight, bgCanvasDark, bgSurfaceDark, bgCardDark, textoLight, textoDark, mutedLight, mutedDark, \
             fonteDisplay, fonteCorpo, escalaTipografica, navLinks, heroH1, heroSubtitulo, ctaPrimario, ctaSecundario, provasHero, \
             anatomiaHero, rotasSite, secoesHome, ogHeadline, instagramHandle, slide1Titulo, slide2Titulo, slide3Titulo).
-            9. Apos gerar o PDF, execute renderizarPreviewPaginasPdf(artifactName, '1,5,8,12,15,16') e chame load_artifacts \
+            10. Apos gerar o PDF, execute renderizarPreviewPaginasPdf(artifactName, '1,5,8,12,15,16') e chame load_artifacts \
             para realizar inspecao visual (QA) antes de responder.
-            10. Responda sempre em portugues brasileiro claro, consultivo e objetivo, listando o PDF de 16 paginas e os artefatos \
-            complementares gerados (design-tokens.css, DESIGN.md e logo-monograma.svg) com suas respectivas URLs de download.
+            11. Responda sempre em portugues brasileiro claro, consultivo e objetivo, listando o PDF de 16 paginas, os artefatos \
+            complementares gerados (design-tokens.css, design-tokens.tokens.json no padrao W3C, DESIGN.md, logo-monograma-dark/light.svg e \
+            logo-horizontal-dark/light/mono.svg) e o link unico do Brand Kit ZIP (bundleDownloadUrl), preservando exatamente os links \
+            downloadUrl e bundleDownloadUrl retornados pelas ferramentas (incluindo parametros de consulta como ?userId=...).
             """;
 
     @Bean
@@ -101,7 +110,7 @@ public class AdkConfig {
             PdfManualTools pdfManualTools
     ) {
         return LlmAgent.builder()
-                .name("identidade_visual_agent")
+                .name(AGENT_NAME)
                 .model(properties.model())
                 .description("Diretor de Arte Senior, Estrategista de Marca e Arquiteto de UI para geracao de Manual de Identidade Visual (16 paginas A4 Paisagem) e Diretrizes Web com extracao de sites e arquivos de referencia.")
                 .instruction(SYSTEM_INSTRUCTION)
@@ -109,8 +118,12 @@ public class AdkConfig {
                         skillToolset,
                         LoadArtifactsTool.INSTANCE,
                         FunctionTool.create(colorAndWcagTools, "analisarCorEContrasteWcag"),
+                        FunctionTool.create(colorAndWcagTools, "extrairPaletaDeImagem"),
+                        FunctionTool.create(colorAndWcagTools, "gerarPaletaHarmonica"),
                         FunctionTool.create(referenceFileTools, "listarArquivosReferencia"),
                         FunctionTool.create(websiteExtractionTools, "extrairConteudoSite"),
+                        FunctionTool.create(websiteExtractionTools, "compararSitesConcorrentes"),
+                        FunctionTool.create(pdfManualTools, "validarEspecificacaoManual"),
                         FunctionTool.create(pdfManualTools, "gerarManualEditorial16PaginasPdf"),
                         FunctionTool.create(pdfManualTools, "renderizarPreviewPaginasPdf"),
                         FunctionTool.create(pdfManualTools, "gerarManualIdentidadeVisualPdf")

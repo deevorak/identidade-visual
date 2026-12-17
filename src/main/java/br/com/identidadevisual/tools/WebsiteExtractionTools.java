@@ -1,5 +1,6 @@
 package br.com.identidadevisual.tools;
 
+import br.com.identidadevisual.pdf.ColorMath;
 import com.google.adk.tools.Annotations.Schema;
 import com.google.adk.tools.ToolContext;
 import com.google.genai.types.Part;
@@ -9,6 +10,9 @@ import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
 import org.springframework.stereotype.Component;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -34,7 +38,9 @@ import java.util.regex.Pattern;
 public class WebsiteExtractionTools {
 
     private static final int MAX_REDIRECTS = 3;
+    private static final int MAX_COMPETITOR_URLS = 4;
     private static final Pattern CSS_VAR_PATTERN = Pattern.compile("(--[a-zA-Z0-9_-]+)\\s*:\\s*([^;}{]+)");
+    private static final Pattern HEX_COLOR_PATTERN = Pattern.compile("#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})(?![0-9a-fA-F])");
     private static final Pattern FONT_FAMILY_PATTERN = Pattern.compile("font-family\\s*:\\s*([^;}{]+)", Pattern.CASE_INSENSITIVE);
     private static final Pattern BORDER_RADIUS_PATTERN = Pattern.compile("--(?:bs-)?border-radius[^:]*:\\s*([^;}{]+)");
 
@@ -56,11 +62,49 @@ public class WebsiteExtractionTools {
             String url,
             ToolContext toolContext
     ) {
+        Map<String, Object> extracted = extractSiteSnapshot(url);
+        if ("success".equals(extracted.get("status")) && toolContext != null) {
+            Object rawSvg = extracted.get("faviconSvg");
+            if (rawSvg instanceof String svg && !svg.isBlank()) {
+                toolContext.saveArtifact(
+                        "site-favicon.svg",
+                        Part.fromBytes(svg.getBytes(StandardCharsets.UTF_8), "image/svg+xml")
+                ).blockingAwait();
+                extracted.put("faviconArtifactSaved", "site-favicon.svg");
+            }
+        }
+        return extracted;
+    }
+
+    @Schema(
+            name = "compararSitesConcorrentes",
+            description = "Extrai e compara lado a lado ate 4 URLs publicas de concorrentes (cores, fontes, raios, estrutura e tom), apontando padroes saturados e oportunidades de diferenciacao."
+    )
+    public Map<String, Object> compararSitesConcorrentes(
+            @Schema(name = "urls", description = "Lista de 2 a 4 URLs separadas por virgula ou quebra de linha, ex: 'https://concorrente1.com, https://concorrente2.com'")
+            String urls
+    ) {
+        List<String> normalizedUrls = parseUrlList(urls);
+        if (normalizedUrls.isEmpty()) {
+            return Map.of(
+                    "status", "error",
+                    "message", "Informe entre 1 e 4 URLs publicas separadas por virgula ou quebra de linha."
+            );
+        }
+
+        List<Map<String, Object>> snapshots = new ArrayList<>();
+        for (String targetUrl : normalizedUrls) {
+            snapshots.add(extractSiteSnapshot(targetUrl));
+        }
+        return compareExtractedSites(snapshots);
+    }
+
+    private Map<String, Object> extractSiteSnapshot(String url) {
         URI uri;
         try {
             uri = validatePublicUri(url);
         } catch (IllegalArgumentException ex) {
-            return Map.of("status", "error", "message", ex.getMessage());
+            return Map.of("status", "error", "url", url != null ? url : "", "message", ex.getMessage());
         }
 
         try {
@@ -99,15 +143,7 @@ public class WebsiteExtractionTools {
                 }
             }
 
-            Map<String, Object> extracted = extractFromHtmlAndCss(uri.toString(), html, cssCollector.toString(), faviconSvg);
-            if (faviconSvg != null && toolContext != null) {
-                toolContext.saveArtifact(
-                        "site-favicon.svg",
-                        Part.fromBytes(faviconSvg.getBytes(StandardCharsets.UTF_8), "image/svg+xml")
-                ).blockingAwait();
-                extracted.put("faviconArtifactSaved", "site-favicon.svg");
-            }
-            return extracted;
+            return extractFromHtmlAndCss(uri.toString(), html, cssCollector.toString(), faviconSvg);
         } catch (Exception ex) {
             return Map.of(
                     "status", "error",
@@ -115,6 +151,192 @@ public class WebsiteExtractionTools {
                     "message", "Falha ao extrair site: " + ex.getMessage()
             );
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> compareExtractedSites(List<Map<String, Object>> snapshots) {
+        List<Map<String, Object>> competitors = new ArrayList<>();
+        Map<String, Integer> colorFrequency = new LinkedHashMap<>();
+        Map<String, Integer> fontFrequency = new LinkedHashMap<>();
+        Map<String, Integer> themeDistribution = new LinkedHashMap<>();
+        themeDistribution.put("dark", 0);
+        themeDistribution.put("light", 0);
+        themeDistribution.put("indefinido", 0);
+
+        int successCount = 0;
+        for (Map<String, Object> snap : snapshots) {
+            Map<String, Object> summary = new LinkedHashMap<>();
+            String url = String.valueOf(snap.getOrDefault("url", ""));
+            String status = String.valueOf(snap.getOrDefault("status", "error"));
+            summary.put("url", url);
+            summary.put("status", status);
+
+            if (!"success".equals(status)) {
+                summary.put("erro", String.valueOf(snap.getOrDefault("message", "Erro desconhecido")));
+                competitors.add(summary);
+                continue;
+            }
+            successCount++;
+
+            Map<String, String> meta = (Map<String, String>) snap.getOrDefault("metadados", Map.of());
+            String title = meta.getOrDefault("title", "");
+            String description = meta.getOrDefault("description", "");
+            String colorScheme = normalizeThemeBucket(meta.getOrDefault("colorScheme", ""));
+            themeDistribution.merge(colorScheme, 1, Integer::sum);
+
+            Map<String, String> cssTokens = (Map<String, String>) snap.getOrDefault("cssTokens", Map.of());
+            Set<String> detectedColors = extractNormalizedHexColors(cssTokens);
+            for (String hex : detectedColors) {
+                colorFrequency.merge(hex, 1, Integer::sum);
+            }
+
+            List<String> rawFonts = (List<String>) snap.getOrDefault("fontesDetectadas", List.of());
+            List<String> normalizedFonts = normalizeFontNames(rawFonts);
+            for (String font : new LinkedHashSet<>(normalizedFonts)) {
+                fontFrequency.merge(font, 1, Integer::sum);
+            }
+
+            List<String> radii = (List<String>) snap.getOrDefault("raiosDetectados", List.of());
+            List<String> nav = (List<String>) snap.getOrDefault("navegacao", List.of());
+            List<Map<String, Object>> sections = (List<Map<String, Object>>) snap.getOrDefault("secoes", List.of());
+
+            List<String> heroHeadings = new ArrayList<>();
+            List<String> ctas = new ArrayList<>();
+            for (Map<String, Object> sec : sections) {
+                if (heroHeadings.size() < 3) {
+                    heroHeadings.addAll((List<String>) sec.getOrDefault("headings", List.of()));
+                }
+                if (ctas.size() < 6) {
+                    ctas.addAll((List<String>) sec.getOrDefault("ctas", List.of()));
+                }
+            }
+            heroHeadings = heroHeadings.stream().distinct().limit(4).toList();
+            ctas = ctas.stream().distinct().limit(6).toList();
+
+            summary.put("titulo", title);
+            summary.put("descricao", truncate(description, 180));
+            summary.put("temaDetectado", colorScheme);
+            summary.put("coresDetectadas", List.copyOf(detectedColors));
+            summary.put("fontesPrincipais", normalizedFonts.stream().distinct().limit(5).toList());
+            summary.put("raiosDetectados", radii);
+            summary.put("navegacao", nav);
+            summary.put("heroHeadings", heroHeadings);
+            summary.put("ctasPrincipais", ctas);
+            competitors.add(summary);
+        }
+
+        List<String> sharedColors = colorFrequency.entrySet().stream()
+                .filter(e -> e.getValue() >= 2)
+                .map(Map.Entry::getKey)
+                .toList();
+        List<String> sharedFonts = fontFrequency.entrySet().stream()
+                .filter(e -> e.getValue() >= 2)
+                .map(Map.Entry::getKey)
+                .toList();
+
+        List<String> opportunities = buildDifferentiationOpportunities(
+                successCount, sharedColors, sharedFonts, themeDistribution
+        );
+
+        Map<String, Object> sintese = new LinkedHashMap<>();
+        sintese.put("totalAnalisados", snapshots.size());
+        sintese.put("totalSucesso", successCount);
+        sintese.put("coresComuns", sharedColors);
+        sintese.put("fontesComuns", sharedFonts);
+        sintese.put("distribuicaoTema", themeDistribution);
+        sintese.put("oportunidadesDiferenciacao", opportunities);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("status", successCount > 0 ? "success" : "error");
+        result.put("concorrentes", competitors);
+        result.put("sinteseComparativa", sintese);
+        return result;
+    }
+
+    private static List<String> parseUrlList(String rawUrls) {
+        if (rawUrls == null || rawUrls.isBlank()) {
+            return List.of();
+        }
+        Set<String> unique = new LinkedHashSet<>();
+        for (String token : rawUrls.split("[,;\\r\\n]+")) {
+            String trimmed = token.trim();
+            if (!trimmed.isEmpty()) {
+                unique.add(trimmed);
+            }
+            if (unique.size() >= MAX_COMPETITOR_URLS) {
+                break;
+            }
+        }
+        return List.copyOf(unique);
+    }
+
+    private static Set<String> extractNormalizedHexColors(Map<String, String> cssTokens) {
+        Set<String> colors = new LinkedHashSet<>();
+        for (String value : cssTokens.values()) {
+            Matcher matcher = HEX_COLOR_PATTERN.matcher(value);
+            while (matcher.find() && colors.size() < 12) {
+                String parsed = ColorMath.parseHex(matcher.group());
+                if (parsed != null) {
+                    colors.add(parsed);
+                }
+            }
+        }
+        return colors;
+    }
+
+    private static List<String> normalizeFontNames(List<String> rawFonts) {
+        List<String> clean = new ArrayList<>();
+        for (String font : rawFonts) {
+            if (font == null || font.isBlank() || font.startsWith("http")) {
+                continue;
+            }
+            String firstFamily = font.split(",")[0].replace("\"", "").replace("'", "").trim();
+            if (!firstFamily.isBlank()) {
+                clean.add(firstFamily);
+            }
+        }
+        return clean;
+    }
+
+    private static String normalizeThemeBucket(String rawScheme) {
+        String lower = rawScheme == null ? "" : rawScheme.toLowerCase(Locale.ROOT);
+        if (lower.contains("dark")) {
+            return "dark";
+        }
+        if (lower.contains("light")) {
+            return "light";
+        }
+        return "indefinido";
+    }
+
+    private static List<String> buildDifferentiationOpportunities(
+            int successCount,
+            List<String> sharedColors,
+            List<String> sharedFonts,
+            Map<String, Integer> themeDistribution
+    ) {
+        if (successCount == 0) {
+            return List.of("Nenhum concorrente acessivel para comparacao direta; basear a diferenciacao no briefing do usuario.");
+        }
+        List<String> opportunities = new ArrayList<>();
+        if (!sharedColors.isEmpty()) {
+            opportunities.add("Evitar repetir as cores recorrentes dos concorrentes (" + String.join(", ", sharedColors)
+                    + ") como cor primaria ou CTA principal.");
+        } else {
+            opportunities.add("Concorrentes nao compartilham uma unica cor dominante; escolha uma assinatura cromatica propria com alto contraste.");
+        }
+        if (!sharedFonts.isEmpty()) {
+            opportunities.add("Diferenciar a tipografia evitando as familias ja repetidas no setor ("
+                    + String.join(", ", sharedFonts) + ").");
+        }
+        int darkCount = themeDistribution.getOrDefault("dark", 0);
+        int lightCount = themeDistribution.getOrDefault("light", 0);
+        if (lightCount > darkCount) {
+            opportunities.add("Maioria usa tema claro; considerar sistema dual com destaque em Dark Mode editorial se alinhado ao posicionamento.");
+        } else if (darkCount > lightCount) {
+            opportunities.add("Maioria usa tema escuro; um Light Mode editorial luminoso e de alta legibilidade cria contraste imediato.");
+        }
+        return opportunities;
     }
 
     Map<String, Object> extractFromHtmlAndCss(String baseUrl, String html, String cssText, String faviconSvg) {
@@ -370,26 +592,48 @@ public class WebsiteExtractionTools {
                     .header("User-Agent", "Mozilla/5.0 (compatible; IdentidadeVisualAgent/1.0)")
                     .GET()
                     .build();
-            HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-            int status = resp.statusCode();
-            if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
-                if (redirectCount == MAX_REDIRECTS) {
-                    throw new IllegalStateException("Numero maximo de redirecionamentos excedido ao acessar " + currentUri);
+            HttpResponse<InputStream> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofInputStream());
+            try (InputStream bodyStream = resp.body()) {
+                int status = resp.statusCode();
+                if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
+                    if (redirectCount == MAX_REDIRECTS) {
+                        throw new IllegalStateException("Numero maximo de redirecionamentos excedido ao acessar " + currentUri);
+                    }
+                    String location = resp.headers().firstValue("Location").orElse(null);
+                    if (location == null || location.isBlank()) {
+                        throw new IllegalStateException("Redirecionamento HTTP sem cabecalho Location em " + currentUri);
+                    }
+                    currentUri = resolveAndValidateRedirect(currentUri, location);
+                    continue;
                 }
-                String location = resp.headers().firstValue("Location").orElse(null);
-                if (location == null || location.isBlank()) {
-                    throw new IllegalStateException("Redirecionamento HTTP sem cabecalho Location em " + currentUri);
+                if (status < 200 || status >= 400) {
+                    throw new IllegalStateException("HTTP " + status + " ao acessar " + currentUri);
                 }
-                currentUri = resolveAndValidateRedirect(currentUri, location);
-                continue;
+                return readBoundedUtf8(bodyStream, maxChars);
             }
-            if (status < 200 || status >= 400) {
-                throw new IllegalStateException("HTTP " + status + " ao acessar " + currentUri);
-            }
-            String body = resp.body() != null ? resp.body() : "";
-            return body.length() > maxChars ? body.substring(0, maxChars) : body;
         }
         throw new IllegalStateException("Falha ao acessar " + uri);
+    }
+
+    static String readBoundedUtf8(InputStream input, int maxChars) throws IOException {
+        if (input == null || maxChars <= 0) {
+            return "";
+        }
+        int maxBytes = Math.max(1024, maxChars * 4);
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream(Math.min(maxBytes, 16_384));
+        byte[] chunk = new byte[8192];
+        int totalRead = 0;
+        while (totalRead < maxBytes) {
+            int toRead = Math.min(chunk.length, maxBytes - totalRead);
+            int read = input.read(chunk, 0, toRead);
+            if (read == -1) {
+                break;
+            }
+            buffer.write(chunk, 0, read);
+            totalRead += read;
+        }
+        String text = buffer.toString(StandardCharsets.UTF_8);
+        return text.length() > maxChars ? text.substring(0, maxChars) : text;
     }
 
     private static boolean isSameHost(URI base, String candidateUrl) {
