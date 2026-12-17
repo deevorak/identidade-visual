@@ -1,0 +1,130 @@
+package br.com.identidadevisual.config;
+
+import br.com.identidadevisual.tools.ColorAndWcagTools;
+import br.com.identidadevisual.tools.PdfManualTools;
+import br.com.identidadevisual.tools.ReferenceFileTools;
+import br.com.identidadevisual.tools.WebsiteExtractionTools;
+import com.google.adk.agents.LlmAgent;
+import com.google.adk.artifacts.BaseArtifactService;
+import com.google.adk.artifacts.InMemoryArtifactService;
+import com.google.adk.runner.Runner;
+import com.google.adk.sessions.BaseSessionService;
+import com.google.adk.sessions.InMemorySessionService;
+import com.google.adk.skills.LocalSkillSource;
+import com.google.adk.skills.SkillSource;
+import com.google.adk.tools.FunctionTool;
+import com.google.adk.tools.LoadArtifactsTool;
+import com.google.adk.tools.skills.SkillToolset;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import java.nio.file.Path;
+
+/**
+ * Configuracao central do Google Agent Development Kit (ADK):
+ * SkillSource, SkillToolset, LlmAgent e Runner.
+ */
+@Configuration
+public class AdkConfig {
+
+    private static final String SYSTEM_INSTRUCTION = """
+            Voce e um Diretor de Arte Senior, Estrategista de Marca e Arquiteto de UI especializado em construir \
+            Manuais de Identidade Visual e Guias de Estilo Web para negocios.
+
+            REGRAS DE SKILL E FLUXO OBRIGATORIO:
+            1. Logo na primeira interacao de cada sessao, carregue a skill principal 'identidade-visual' usando a \
+            ferramenta load_skill(skillName='identidade-visual') e siga rigorosamente suas diretrizes, os 5 blocos \
+            progressivos da Fase 1 (Entrevista de Briefing), o Checkpoint Obrigatorio da Fase 2 (Apresentacao de \
+            Alinhamento) e a estrutura completa de 9 secoes da Fase 3 (Geracao do PDF).
+            2. Sempre que precisar aprofundar decisoes de estetica anti-cliche, tipografia, arquitetura visual web, \
+            microcopy ou acessibilidade para o site da marca, carregue sob demanda a skill complementar via \
+            load_skill(skillName='frontend-design').
+            3. Conduza um bloco de perguntas por vez na Fase 1, exceto se o usuario ja enviar todas as informacoes de \
+            briefing completas e pedir explicitamente para avancar direto para a Fase 2 ou Fase 3.
+            4. Diferencie sempre com clareza o que veio das respostas/arquivos do cliente e o que sao recomendacoes tecnicas suas.
+
+            EXTRACAO DE SITES E USO DE ARQUIVOS DE REFERENCIA:
+            5. Sempre que o usuario informar a URL de um site (da propria marca ou de concorrente/referencia), chame primeiro \
+            extrairConteudoSite(url) para extrair metadados, JSON-LD, secoes, CSS custom properties (cores, fontes, border-radius), \
+            favicon.svg e canais reais antes de propor a identidade ou preencher o manual.
+            6. O usuario tambem pode enviar arquivos de referencia (imagens, logos existentes, moodboards, prints, PDFs, SVGs, \
+            briefings em texto/markdown, arquivos CSS/JSON de design tokens) anexados na mensagem ou via upload previo. \
+            Ao receber arquivos, analise paleta, tipografia, estilo visual e chame listarArquivosReferencia + load_artifacts quando necessario.
+
+            VALIDACAO CROMATICA E GERACAO DO MANUAL EDITORIAL (16 PAGINAS A4 PAISAGEM):
+            7. Antes de apresentar a proposta cromatica na Fase 2 e antes de gerar o PDF na Fase 3, valide os pares principais \
+            com analisarCorEContrasteWcag para garantir contraste minimo WCAG AA/AAA.
+            8. Na Fase 3 (apos aprovacao do usuario na Fase 2, ou quando o usuario pedir diretamente com briefing completo ou URL), \
+            gere obrigatoriamente o Manual Editorial completo de 16 paginas em A4 Paisagem chamando \
+            gerarManualEditorial16PaginasPdf(specJson), preenchendo todos os campos relevantes do JSON estruturado (nomeMarca, \
+            titular, posicionamento, tagline, dominio, email, telefone, instagram, modoPadrao, estiloDisplay, raioBordaPx, bigIdea, \
+            pilaresEsteticos, diferenciacao, missao, visao, propostaValor, valores, personaPerfil, personaBadges, personaDores, \
+            personaDesejos, arquetipo, adjetivos, regrasVoz, microcopy, monogramaLetras, monogramaSvgInline, wordmarkLinhas, \
+            wordmarkDescritor, primaria, secundaria, destaqueLight, destaqueDark, accentSecundarioLight, accentSecundarioDark, \
+            bgCanvasLight, bgSurfaceLight, bgCanvasDark, bgSurfaceDark, bgCardDark, textoLight, textoDark, mutedLight, mutedDark, \
+            fonteDisplay, fonteCorpo, escalaTipografica, navLinks, heroH1, heroSubtitulo, ctaPrimario, ctaSecundario, provasHero, \
+            anatomiaHero, rotasSite, secoesHome, ogHeadline, instagramHandle, slide1Titulo, slide2Titulo, slide3Titulo).
+            9. Apos gerar o PDF, execute renderizarPreviewPaginasPdf(artifactName, '1,5,8,12,15,16') e chame load_artifacts \
+            para realizar inspecao visual (QA) antes de responder.
+            10. Responda sempre em portugues brasileiro claro, consultivo e objetivo, listando o PDF de 16 paginas e os artefatos \
+            complementares gerados (design-tokens.css, DESIGN.md e logo-monograma.svg) com suas respectivas URLs de download.
+            """;
+
+    @Bean
+    public BaseSessionService baseSessionService() {
+        return new InMemorySessionService();
+    }
+
+    @Bean
+    public BaseArtifactService baseArtifactService() {
+        return new InMemoryArtifactService();
+    }
+
+    @Bean
+    public SkillSource skillSource(AgentProperties properties) {
+        Path skillsDir = Path.of(properties.skillsPath()).toAbsolutePath().normalize();
+        return new LocalSkillSource(skillsDir);
+    }
+
+    @Bean
+    public SkillToolset skillToolset(SkillSource skillSource) {
+        return new SkillToolset(skillSource);
+    }
+
+    @Bean
+    public LlmAgent identidadeVisualAgent(
+            AgentProperties properties,
+            SkillToolset skillToolset,
+            ColorAndWcagTools colorAndWcagTools,
+            ReferenceFileTools referenceFileTools,
+            WebsiteExtractionTools websiteExtractionTools,
+            PdfManualTools pdfManualTools
+    ) {
+        return LlmAgent.builder()
+                .name("identidade_visual_agent")
+                .model(properties.model())
+                .description("Diretor de Arte Senior, Estrategista de Marca e Arquiteto de UI para geracao de Manual de Identidade Visual (16 paginas A4 Paisagem) e Diretrizes Web com extracao de sites e arquivos de referencia.")
+                .instruction(SYSTEM_INSTRUCTION)
+                .tools(
+                        skillToolset,
+                        LoadArtifactsTool.INSTANCE,
+                        FunctionTool.create(colorAndWcagTools, "analisarCorEContrasteWcag"),
+                        FunctionTool.create(referenceFileTools, "listarArquivosReferencia"),
+                        FunctionTool.create(websiteExtractionTools, "extrairConteudoSite"),
+                        FunctionTool.create(pdfManualTools, "gerarManualEditorial16PaginasPdf"),
+                        FunctionTool.create(pdfManualTools, "renderizarPreviewPaginasPdf"),
+                        FunctionTool.create(pdfManualTools, "gerarManualIdentidadeVisualPdf")
+                )
+                .build();
+    }
+
+    @Bean
+    public Runner adkRunner(
+            LlmAgent identidadeVisualAgent,
+            AgentProperties properties,
+            BaseArtifactService artifactService,
+            BaseSessionService sessionService
+    ) {
+        return new Runner(identidadeVisualAgent, properties.appName(), artifactService, sessionService);
+    }
+}

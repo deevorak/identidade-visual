@@ -1,0 +1,285 @@
+package br.com.identidadevisual.tools;
+
+import br.com.identidadevisual.pdf.BrandArtifactsGenerator;
+import br.com.identidadevisual.pdf.BrandManualSpec;
+import br.com.identidadevisual.pdf.EditorialBrandManualGenerator;
+import br.com.identidadevisual.pdf.PdfManualGenerator;
+import br.com.identidadevisual.pdf.PdfManualGenerator.ManualPdfInput;
+import br.com.identidadevisual.service.ManualArtifactRegistry;
+import br.com.identidadevisual.service.ManualArtifactRegistry.GeneratedManualMetadata;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.adk.tools.Annotations.Schema;
+import com.google.adk.tools.ToolContext;
+import com.google.genai.types.Part;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.rendering.PDFRenderer;
+import org.springframework.stereotype.Component;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * Ferramentas do Google ADK responsaveis por gerar o Manual de Identidade Visual
+ * (editorial 16 paginas A4 Paisagem + artefatos CSS/MD/SVG + previews PNG),
+ * salva-los como artefatos da sessao e disponibiliza-los para download via API REST.
+ */
+@Component
+public class PdfManualTools {
+
+    private final PdfManualGenerator pdfManualGenerator;
+    private final EditorialBrandManualGenerator editorialGenerator;
+    private final BrandArtifactsGenerator artifactsGenerator;
+    private final ManualArtifactRegistry manualArtifactRegistry;
+    private final ObjectMapper objectMapper;
+
+    public PdfManualTools(
+            PdfManualGenerator pdfManualGenerator,
+            EditorialBrandManualGenerator editorialGenerator,
+            BrandArtifactsGenerator artifactsGenerator,
+            ManualArtifactRegistry manualArtifactRegistry
+    ) {
+        this.pdfManualGenerator = pdfManualGenerator;
+        this.editorialGenerator = editorialGenerator;
+        this.artifactsGenerator = artifactsGenerator;
+        this.manualArtifactRegistry = manualArtifactRegistry;
+        this.objectMapper = new ObjectMapper()
+                .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+    }
+
+    @Schema(
+            name = "gerarManualEditorial16PaginasPdf",
+            description = "Gera o Manual de Identidade Visual editorial completo de 16 paginas em A4 Paisagem, junto com design-tokens.css, DESIGN.md e logo-monograma.svg a partir de um JSON estruturado (BrandManualSpec)."
+    )
+    public Map<String, Object> gerarManualEditorial16PaginasPdf(
+            @Schema(name = "specJson", description = "JSON estruturado contendo os dados da marca (nomeMarca, titular, posicionamento, tagline, dominio, email, telefone, instagram, modoPadrao ['dark'|'light'], estiloDisplay ['sans'|'serif'], raioBordaPx, bigIdea, pilaresEsteticos, diferenciacao, missao, visao, propostaValor, valores, personaPerfil, personaBadges, personaDores, personaDesejos, arquetipo, adjetivos, regrasVoz, microcopy, monogramaLetras, monogramaSvgInline, wordmarkLinhas, wordmarkDescritor, primaria, secundaria, destaqueLight, destaqueDark, accentSecundarioLight, accentSecundarioDark, bgCanvasLight, bgSurfaceLight, bgCanvasDark, bgSurfaceDark, bgCardDark, textoLight, textoDark, mutedLight, mutedDark, fonteDisplay, fonteCorpo, escalaTipografica, navLinks, heroH1, heroSubtitulo, ctaPrimario, ctaSecundario, provasHero, anatomiaHero, rotasSite, secoesHome, ogHeadline, instagramHandle, slide1Titulo, slide2Titulo, slide3Titulo).")
+            String specJson,
+            ToolContext toolContext
+    ) {
+        BrandManualSpec spec;
+        try {
+            spec = objectMapper.readValue(specJson, BrandManualSpec.class).resolved();
+        } catch (Exception ex) {
+            return Map.of(
+                    "status", "error",
+                    "message", "JSON specJson invalido: " + ex.getMessage()
+            );
+        }
+
+        byte[] pdfBytes = editorialGenerator.generateEditorial16PagesPdf(spec);
+        int pageCount;
+        try (PDDocument doc = Loader.loadPDF(pdfBytes)) {
+            pageCount = doc.getNumberOfPages();
+        } catch (Exception ex) {
+            pageCount = -1;
+        }
+
+        String slug = slugify(spec.nomeMarca());
+        String versionSlug = slugify(spec.versao());
+
+        String pdfName = "manual-identidade-visual-%s-v%s.pdf".formatted(slug, versionSlug);
+        String cssName = "design-tokens-%s.css".formatted(slug);
+        String mdName = "DESIGN-%s.md".formatted(slug);
+        String svgName = "logo-monograma-%s.svg".formatted(slug);
+
+        byte[] cssBytes = artifactsGenerator.generateDesignTokensCss(spec).getBytes(StandardCharsets.UTF_8);
+        byte[] mdBytes = artifactsGenerator.generateDesignMarkdown(spec).getBytes(StandardCharsets.UTF_8);
+        byte[] svgBytes = artifactsGenerator.generateMonogramSvg(spec, "dark".equalsIgnoreCase(spec.modoPadrao()))
+                .getBytes(StandardCharsets.UTF_8);
+
+        GeneratedManualMetadata pdfMeta = persistArtifact(toolContext, pdfName, "application/pdf", spec, pdfBytes);
+        GeneratedManualMetadata cssMeta = persistArtifact(toolContext, cssName, "text/css", spec, cssBytes);
+        GeneratedManualMetadata mdMeta = persistArtifact(toolContext, mdName, "text/markdown", spec, mdBytes);
+        GeneratedManualMetadata svgMeta = persistArtifact(toolContext, svgName, "image/svg+xml", spec, svgBytes);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("status", "success");
+        result.put("artifactName", pdfMeta.artifactName());
+        result.put("brandName", pdfMeta.brandName());
+        result.put("version", pdfMeta.version());
+        result.put("pageCount", pageCount);
+        result.put("sizeBytes", pdfMeta.sizeBytes());
+        result.put("downloadUrl", pdfMeta.downloadUrl());
+        result.put("artefatosComplementares", List.of(
+                Map.of("artifactName", cssMeta.artifactName(), "downloadUrl", cssMeta.downloadUrl(), "sizeBytes", cssMeta.sizeBytes()),
+                Map.of("artifactName", mdMeta.artifactName(), "downloadUrl", mdMeta.downloadUrl(), "sizeBytes", mdMeta.sizeBytes()),
+                Map.of("artifactName", svgMeta.artifactName(), "downloadUrl", svgMeta.downloadUrl(), "sizeBytes", svgMeta.sizeBytes())
+        ));
+        result.put("mensagem", "Manual editorial 16 paginas A4 Paisagem e artefatos CSS/MD/SVG gerados com sucesso.");
+        return result;
+    }
+
+    @Schema(
+            name = "renderizarPreviewPaginasPdf",
+            description = "Renderiza paginas especificas de um PDF gerado como imagens PNG na sessao para inspecao visual (QA) via load_artifacts."
+    )
+    public Map<String, Object> renderizarPreviewPaginasPdf(
+            @Schema(name = "artifactName", description = "Nome do arquivo PDF gerado na sessao")
+            String artifactName,
+            @Schema(name = "paginas", description = "Lista de paginas separadas por virgula (base 1), ex: '1,5,8,12,15,16'")
+            String paginas,
+            ToolContext toolContext
+    ) {
+        String sessionId = toolContext.sessionId();
+        Optional<GeneratedManualMetadata> metaOpt = manualArtifactRegistry.find(sessionId, artifactName);
+        if (metaOpt.isEmpty() || !Files.exists(metaOpt.get().filePath())) {
+            return Map.of("status", "error", "message", "PDF nao encontrado na sessao: " + artifactName);
+        }
+
+        List<Integer> targetPages = parsePages(paginas);
+        List<Map<String, Object>> rendered = new ArrayList<>();
+        try {
+            byte[] pdfBytes = Files.readAllBytes(metaOpt.get().filePath());
+            try (PDDocument doc = Loader.loadPDF(pdfBytes)) {
+                PDFRenderer renderer = new PDFRenderer(doc);
+                String base = artifactName.replaceAll("\\.pdf$", "");
+                for (int pageOneBased : targetPages) {
+                    if (pageOneBased < 1 || pageOneBased > doc.getNumberOfPages()) {
+                        continue;
+                    }
+                    BufferedImage img = renderer.renderImageWithDPI(pageOneBased - 1, 110f);
+                    ByteArrayOutputStream pngOut = new ByteArrayOutputStream();
+                    ImageIO.write(img, "png", pngOut);
+                    String pngName = "preview-%s-p%02d.png".formatted(base, pageOneBased);
+                    byte[] pngBytes = pngOut.toByteArray();
+                    toolContext.saveArtifact(pngName, Part.fromBytes(pngBytes, "image/png")).blockingAwait();
+                    GeneratedManualMetadata pngMeta = manualArtifactRegistry.saveAndRegister(
+                            sessionId, pngName, metaOpt.get().brandName(), metaOpt.get().version(), pngBytes);
+                    rendered.add(Map.of(
+                            "page", pageOneBased,
+                            "artifactName", pngName,
+                            "downloadUrl", pngMeta.downloadUrl()
+                    ));
+                }
+            }
+            return Map.of(
+                    "status", "success",
+                    "totalRendered", rendered.size(),
+                    "previews", rendered,
+                    "instrucao", "Chame load_artifacts para inspecionar visualmente os PNGs gerados."
+            );
+        } catch (Exception ex) {
+            return Map.of("status", "error", "message", "Falha ao renderizar previews PNG: " + ex.getMessage());
+        }
+    }
+
+    @Schema(
+            name = "gerarManualIdentidadeVisualPdf",
+            description = "Gera arquivo PDF diagramado em A4 retrato a partir de HTML livre (modo legado). Prefira gerarManualEditorial16PaginasPdf para o manual editorial padrao de 16 paginas."
+    )
+    public Map<String, Object> gerarManualIdentidadeVisualPdf(
+            @Schema(name = "nomeMarca", description = "Nome oficial da marca ou empresa para a capa e cabecalhos")
+            String nomeMarca,
+            @Schema(name = "subtitulo", description = "Subtitulo da capa do manual, ex: Manual de Identidade Visual e Diretrizes Web")
+            String subtitulo,
+            @Schema(name = "versao", description = "Versao do manual, ex: 1.0")
+            String versao,
+            @Schema(name = "corPrimariaHex", description = "Cor primaria da marca em hexadecimal, ex: #1B2A4A")
+            String corPrimariaHex,
+            @Schema(name = "corSecundariaHex", description = "Cor secundaria da marca em hexadecimal, ex: #334E68")
+            String corSecundariaHex,
+            @Schema(name = "corDestaqueHex", description = "Cor de destaque/CTA em hexadecimal, ex: #D97706")
+            String corDestaqueHex,
+            @Schema(name = "corNeutraClaraHex", description = "Cor neutra clara de apoio em hexadecimal, ex: #F8FAFC")
+            String corNeutraClaraHex,
+            @Schema(name = "corNeutraEscuraHex", description = "Cor neutra escura de texto em hexadecimal, ex: #0F172A")
+            String corNeutraEscuraHex,
+            @Schema(name = "conteudoHtmlSecoes", description = "Corpo completo em HTML semantico cobrindo todas as secoes obrigatorias da Fase 3 do manual.")
+            String conteudoHtmlSecoes,
+            ToolContext toolContext
+    ) {
+        String safeVersion = (versao == null || versao.isBlank()) ? "1.0" : versao.trim();
+        byte[] pdfBytes = pdfManualGenerator.generateManualPdf(new ManualPdfInput(
+                nomeMarca,
+                subtitulo,
+                safeVersion,
+                corPrimariaHex,
+                corSecundariaHex,
+                corDestaqueHex,
+                corNeutraClaraHex,
+                corNeutraEscuraHex,
+                conteudoHtmlSecoes
+        ));
+
+        String slug = slugify(nomeMarca);
+        String versionSlug = slugify(safeVersion);
+        String artifactName = "manual-identidade-visual-%s-v%s.pdf".formatted(slug, versionSlug);
+
+        toolContext.saveArtifact(artifactName, Part.fromBytes(pdfBytes, "application/pdf")).blockingAwait();
+
+        GeneratedManualMetadata metadata = manualArtifactRegistry.saveAndRegister(
+                toolContext.sessionId(),
+                artifactName,
+                nomeMarca != null && !nomeMarca.isBlank() ? nomeMarca.trim() : "Marca",
+                safeVersion,
+                pdfBytes
+        );
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("status", "success");
+        result.put("artifactName", metadata.artifactName());
+        result.put("brandName", metadata.brandName());
+        result.put("version", metadata.version());
+        result.put("sizeBytes", metadata.sizeBytes());
+        result.put("downloadUrl", metadata.downloadUrl());
+        result.put("mensagem", "Manual de Identidade Visual em PDF gerado com sucesso e disponivel para download.");
+        return result;
+    }
+
+    private GeneratedManualMetadata persistArtifact(
+            ToolContext toolContext,
+            String artifactName,
+            String mimeType,
+            BrandManualSpec spec,
+            byte[] bytes
+    ) {
+        toolContext.saveArtifact(artifactName, Part.fromBytes(bytes, mimeType)).blockingAwait();
+        return manualArtifactRegistry.saveAndRegister(
+                toolContext.sessionId(),
+                artifactName,
+                spec.nomeMarca(),
+                spec.versao(),
+                bytes
+        );
+    }
+
+    private static List<Integer> parsePages(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return List.of(1, 5, 8, 12, 15, 16);
+        }
+        List<Integer> pages = new ArrayList<>();
+        for (String part : raw.split(",")) {
+            try {
+                int p = Integer.parseInt(part.trim());
+                if (p > 0) {
+                    pages.add(p);
+                }
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return pages.isEmpty() ? List.of(1, 5, 8, 12, 15, 16) : pages;
+    }
+
+    static String slugify(String value) {
+        if (value == null || value.isBlank()) {
+            return "marca";
+        }
+        String normalized = Normalizer.normalize(value, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "")
+                .toLowerCase(Locale.ROOT)
+                .replaceAll("[^a-z0-9]+", "-")
+                .replaceAll("^-+|-+$", "");
+        return normalized.isBlank() ? "marca" : normalized;
+    }
+}

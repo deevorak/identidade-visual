@@ -1,0 +1,10 @@
+target/
+storage/
+.git/
+.gitignore
+README.md
+.env
+.env.example
+.idea/
+*.iml
+.vscode/

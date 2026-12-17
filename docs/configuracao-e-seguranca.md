@@ -1,0 +1,116 @@
+# Configuração, Operação, Segurança e Troubleshooting
+
+Guia completo de variáveis de ambiente, execução em produção, medidas de segurança implementadas e resolução de problemas comuns.
+
+---
+
+## 1. Variáveis de Ambiente e Propriedades
+
+Configuradas em [application.properties](../src/main/resources/application.properties), [AgentProperties.java](../src/main/java/br/com/identidadevisual/config/AgentProperties.java), [docker-compose.yml](../docker-compose.yml) e [.env.example](../.env.example).
+
+| Variável de Ambiente | Propriedade Spring | Padrão | Descrição |
+| :--- | :--- | :--- | :--- |
+| `GOOGLE_API_KEY` | *(lida pelo Google GenAI SDK)* | — | Chave da API do Google AI Studio (Gemini). |
+| `GEMINI_API_KEY` | *(fallback no `docker-compose.yml`)* | — | Alias aceito no `docker-compose.yml`. |
+| `GOOGLE_GENAI_USE_VERTEXAI` | *(lida pelo Google GenAI SDK)* | `false` | Defina `TRUE` para usar Vertex AI em vez de API Key. |
+| `GOOGLE_CLOUD_PROJECT` | *(lida pelo Google GenAI SDK)* | — | ID do projeto GCP (quando usando Vertex AI). |
+| `GOOGLE_CLOUD_LOCATION` | *(lida pelo Google GenAI SDK)* | — | Região GCP, ex.: `us-central1` (quando usando Vertex AI). |
+| `ADK_MODEL` / `MODEL_NAME` | `app.agent.model` | `gemini-3.8-flash` | Modelo Gemini executado pelo `LlmAgent`. |
+| `SERVER_PORT` | `server.port` | `8080` | Porta HTTP da aplicação Spring Boot. |
+| `APP_SKILLS_PATH` | `app.agent.skills-path` | `skills` | Diretório lido pelo `LocalSkillSource` (`/app/skills` no container). |
+| `APP_STORAGE_PATH` | `app.agent.storage-path` | `storage/manuals` | Diretório de persistência de artefatos (`/app/storage/manuals` no container). |
+| `APP_DEV_UI_ENABLED` | `app.dev-ui.enabled` | `true` | Habilita/desabilita rotas estáticas e redirecionamentos da ADK Web Dev UI (`/dev-ui/`). **Recomenda-se `false` em produção.** |
+| — | `app.agent.app-name` | `identidade-visual` | Nome lógico da aplicação no Google ADK. |
+| — | `app.agent.max-file-size-bytes` | `15728640` (`15 MB`) | Tamanho máximo validado por arquivo de referência no `ReferenceFileService`. |
+| — | `spring.servlet.multipart.max-file-size` | `15MB` | Limite de arquivo individual no Spring Multipart. |
+| — | `spring.servlet.multipart.max-request-size` | `50MB` | Limite total da requisição multipart. |
+| `JAVA_OPTS` | *(entrypoint Docker)* | `-XX:+UseZGC -Xmx512m -Xms256m` | Opções da JVM no container. |
+
+---
+
+## 2. Execução Local e Deploy com Docker
+
+### Execução local (Maven + JDK 25)
+
+O projeto compila com **Java 25** (`<java.version>25</java.version>`). Se houver múltiplos JDKs instalados na máquina, garanta que `JAVA_HOME` aponte para o JDK 25:
+
+```bash
+export JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64
+export GOOGLE_API_KEY="sua_chave_gemini"
+./mvnw spring-boot:run
+```
+
+### Build e execução em container (Produção)
+
+O [Dockerfile](../Dockerfile) usa build multi-estágio (`eclipse-temurin:25-jdk` → `eclipse-temurin:25-jre`) e executa como usuário não-root `adkuser` (`UID 1001`).
+
+Em produção, recomenda-se:
+1. Definir `APP_DEV_UI_ENABLED=false` no `.env` para não expor `/dev-ui/` sem autenticação.
+2. Opcionalmente desabilitar Swagger em produção (`SPRINGDOC_API_DOCS_ENABLED=false`, `SPRINGDOC_SWAGGER_UI_ENABLED=false`).
+3. Manter o volume persistente `identidade_storage:/app/storage` mapeado no [docker-compose.yml](../docker-compose.yml).
+4. Colocar a aplicação atrás de um proxy reverso TLS com autenticação (ex.: Nginx, Traefik ou Cloud Run IAM), já que a API REST não implementa autenticação própria.
+
+```bash
+docker compose up -d --build
+```
+
+---
+
+## 3. Camadas de Segurança Implementadas
+
+Além de manter as dependências livres de CVEs conhecidas no [pom.xml](../pom.xml), o código aplica defesa em profundidade nas fronteiras de entrada:
+
+### A. Proteção contra SSRF em `extrairConteudoSite` ([WebsiteExtractionTools.java](../src/main/java/br/com/identidadevisual/tools/WebsiteExtractionTools.java))
+- Aceita apenas esquemas `http` e `https`.
+- Valida todos os IPs retornados por `InetAddress.getAllByName(host)`, bloqueando:
+  - `localhost`, `.local`, `.internal`
+  - Loopback (`127.0.0.0/8`, `::1`), `0.0.0.0/8`, `::`, multicast
+  - Redes privadas IPv4 (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`) e IPv6 ULA (`fc00::/7`)
+  - CGNAT (`100.64.0.0/10`)
+  - Link-local / Cloud Metadata (`169.254.0.0/16`, `fe80::/10`)
+- Usa `HttpClient.Redirect.NEVER` e acompanha redirecionamentos manualmente (máximo **3 saltos**), revalidando cada cabeçalho `Location` antes de disparar a próxima requisição.
+- Revalida também as URLs de folha de estilo CSS e `favicon.svg` antes de buscá-las.
+
+### B. Sanitização de SVG/XHTML e isolamento do motor PDF
+- **[BrandArtifactsGenerator.java](../src/main/java/br/com/identidadevisual/pdf/BrandArtifactsGenerator.java):** `sanitizeSvgDocument` remove elementos de risco (`script`, `foreignObject`, `color-profile`, `image`, `feImage`, `font`, `font-face*`, `iframe`, `object`, `embed`, `a`, `handler`, `set`, `animate*`), `<style>` com `@import` ou `url(...)` externo, atributos `xml:base`/`:base`, handlers `on*` e `href`/`xlink:href` externos (preservando apenas referências internas `#id`).
+- **[PdfManualGenerator.java](../src/main/java/br/com/identidadevisual/pdf/PdfManualGenerator.java):** `sanitizeToXhtml` aplica sanitização equivalente sobre o HTML/SVG livre no modo legado.
+- **[EditorialBrandManualGenerator.java](../src/main/java/br/com/identidadevisual/pdf/EditorialBrandManualGenerator.java) & [PdfManualGenerator.java](../src/main/java/br/com/identidadevisual/pdf/PdfManualGenerator.java):** configuram `builder.useUriResolver((baseUri, uri) -> null)` no OpenHTMLtoPDF, impedindo qualquer resolução de rede ou acesso a `file://` durante a renderização pelo Batik/PDFBox (as fontes vêm do classpath via `BundledFontsRegistrar`).
+
+### C. Proteção contra Path Traversal e uploads inválidos
+- **[ReferenceFileService.java](../src/main/java/br/com/identidadevisual/service/ReferenceFileService.java):** sanitiza nomes de arquivo enviados (`sanitizeFilename`), valida whitelist estrita de tipos MIME/extensões e impõe limite por arquivo.
+- **[ManualArtifactRegistry.java](../src/main/java/br/com/identidadevisual/service/ManualArtifactRegistry.java):** sanitiza `sessionId` e valida via `resolveWithin` que o caminho resolvido permanece dentro do diretório da sessão.
+
+### D. Endurecimento da Dev UI em produção
+- **[AdkWebUiConfig.java](../src/main/java/br/com/identidadevisual/config/AdkWebUiConfig.java):** permite desabilitar `/dev-ui/**` e os redirecionamentos `/` → `/dev-ui/` via `APP_DEV_UI_ENABLED=false` mantendo os beans obrigatórios do ADK funcionando.
+
+---
+
+## 4. Suíte de Testes Automatizados
+
+Execute toda a suíte com JDK 25:
+
+```bash
+JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 ./mvnw clean test
+```
+
+| Classe de Teste | O que valida |
+| :--- | :--- |
+| [SkillSourceVerificationTest.java](../src/test/java/br/com/identidadevisual/skills/SkillSourceVerificationTest.java) | Carregamento das 2 skills (`identidade-visual` e `frontend-design`) e estrutura da skill principal. |
+| [EditorialBrandManualGeneratorTest.java](../src/test/java/br/com/identidadevisual/pdf/EditorialBrandManualGeneratorTest.java) | Geração exata de 16 páginas A4 Paisagem, artefatos CSS/MD/SVG e sanitização de SVGs maliciosos. |
+| [PdfManualGeneratorTest.java](../src/test/java/br/com/identidadevisual/pdf/PdfManualGeneratorTest.java) | Geração de PDF A4 retrato legado e sanitização de payloads HTML/SVG perigosos. |
+| [ColorAndWcagToolsTest.java](../src/test/java/br/com/identidadevisual/tools/ColorAndWcagToolsTest.java) | Conversões HEX/RGB/CMYK e cálculos WCAG AA/AAA. |
+| [WebsiteExtractionToolsTest.java](../src/test/java/br/com/identidadevisual/tools/WebsiteExtractionToolsTest.java) | Extração de HTML/CSS/SVG e bloqueio SSRF (IPs privados, CGNAT, metadata, IPv6 e redirecionamentos). |
+| [ReferenceFileServiceTest.java](../src/test/java/br/com/identidadevisual/service/ReferenceFileServiceTest.java) | Validação, sanitização de nomes e conversão multimodal de arquivos de referência. |
+| [VisualIdentityControllerTest.java](../src/test/java/br/com/identidadevisual/controller/VisualIdentityControllerTest.java) | Testes de integração Spring Boot: `/api/v1/skills`, `/api-docs`, sessões, uploads, `ProblemDetail` RFC 7807 e rotas `/dev-ui/`. |
+
+---
+
+## 5. Troubleshooting
+
+| Sintoma | Causa provável | Solução |
+| :--- | :--- | :--- |
+| `Fatal error compiling: error: release version 25 not supported` | `JAVA_HOME` está apontando para Java 21 ou anterior. | Exporte `JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64` antes de rodar `./mvnw`. |
+| Erro `502 Bad Gateway` (`agent-execution-error`) ao enviar mensagem | `GOOGLE_API_KEY` ausente/inválida ou `ADK_MODEL` indisponível na conta. | Verifique `.env` / variáveis de ambiente e teste com um modelo acessível na sua chave/projeto Vertex AI. |
+| Erro `404` (`session-not-found`) após reiniciar a aplicação | Sessões ficam em memória (`InMemorySessionService`). | Crie uma nova sessão em `POST /api/v1/sessions` (os PDFs anteriores permanecem salvos em `storage/manuals/`). |
+| `extrairConteudoSite` retorna `Enderecos de rede privada/local nao sao permitidos` | A URL informada resolve para IP local/privado/reservado (bloqueio anti-SSRF). | Use uma URL pública acessível na internet ou envie o HTML/CSS/SVG como arquivo de referência. |
+| `NoClassDefFoundError` em teste após edição no IDE | Compilação incremental mista entre IDE e Maven. | Rode `./mvnw clean test` para limpar `target/` e recompilar todas as classes com `javac`. |

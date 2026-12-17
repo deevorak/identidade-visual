@@ -1,0 +1,26 @@
+services:
+  identidade-visual:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: identidade-visual:latest
+    container_name: agente-identidade-visual
+    ports:
+      - "${SERVER_PORT:-${PORT:-8080}}:8080"
+    environment:
+      - SERVER_PORT=8080
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY:-}
+      - ADK_MODEL=${ADK_MODEL:-${MODEL_NAME:-gemini-3.8-flash}}
+      - APP_SKILLS_PATH=/app/skills
+      - APP_STORAGE_PATH=/app/storage/manuals
+      - APP_DEV_UI_ENABLED=${APP_DEV_UI_ENABLED:-true}
+    volumes:
+      - identidade_storage:/app/storage
+    env_file:
+      - path: .env
+        required: false
+    restart: unless-stopped
+
+volumes:
+  identidade_storage:
