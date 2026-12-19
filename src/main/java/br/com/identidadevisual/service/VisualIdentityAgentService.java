@@ -297,13 +297,29 @@ public class VisualIdentityAgentService {
         if (lower.endsWith(".css") || lower.endsWith(".tokens.json")) {
             return "tokens/" + artifactName;
         }
-        if (lower.endsWith(".svg")) {
+        if (lower.endsWith(".svg") || (lower.startsWith("logo-") && isRasterImage(lower))) {
             return "logos/" + artifactName;
         }
-        if (lower.startsWith("preview-") && lower.endsWith(".png")) {
+        if ((lower.startsWith("icone-") || lower.startsWith("icones-") || lower.startsWith("icon-")) && isRasterImage(lower)) {
+            return "icons/" + artifactName;
+        }
+        if (lower.startsWith("banner-") && isRasterImage(lower)) {
+            return "banners/" + artifactName;
+        }
+        if ((lower.startsWith("social-") || lower.startsWith("direcao-visual-")) && isRasterImage(lower)) {
+            return "visuals/" + artifactName;
+        }
+        if (lower.startsWith("preview-") && isRasterImage(lower)) {
             return "previews/" + artifactName;
         }
         return artifactName;
+    }
+
+    private static boolean isRasterImage(String lowerFilename) {
+        return lowerFilename.endsWith(".png")
+                || lowerFilename.endsWith(".jpg")
+                || lowerFilename.endsWith(".jpeg")
+                || lowerFilename.endsWith(".webp");
     }
 
     private static String slugifyBrandName(String brandName) {

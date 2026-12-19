@@ -7,6 +7,7 @@ import br.com.identidadevisual.pdf.BrandManualSpec.MicrocopyRow;
 import static br.com.identidadevisual.pdf.EditorialTemplateSupport.chromeEnd;
 import static br.com.identidadevisual.pdf.EditorialTemplateSupport.chromeStart;
 import static br.com.identidadevisual.pdf.EditorialTemplateSupport.esc;
+import static br.com.identidadevisual.pdf.EditorialTemplateSupport.imgTag;
 import static br.com.identidadevisual.pdf.EditorialTemplateSupport.limit;
 import static br.com.identidadevisual.pdf.EditorialTemplateSupport.scaleSvg;
 
@@ -22,16 +23,20 @@ final class EditorialIdentityPages {
         this.artifactsGenerator = artifactsGenerator;
     }
 
-    String buildAll(BrandManualSpec s, String acc, String coverAccent, String coverSecAccent, String coverText, String coverMuted) {
-        return buildPage01(s, coverAccent, coverSecAccent, coverText, coverMuted)
+    String buildAll(BrandManualSpec s, ResolvedBrandAssets assets, String acc, String coverAccent, String coverSecAccent, String coverText, String coverMuted) {
+        return buildPage01(s, assets, coverAccent, coverSecAccent, coverText, coverMuted)
                 + buildPage02(s, acc)
                 + buildPage03(s)
                 + buildPage04(s, acc);
     }
 
-    private String buildPage01(BrandManualSpec s, String acc, String secAcc, String txtCol, String muted) {
-        String logoSvg = scaleSvg(artifactsGenerator.generateHorizontalLogoSvg(s, true, null), 260, 48);
-        String monoWater = scaleSvg(artifactsGenerator.generateMonogramSvg(s, true), 195, 195);
+    private String buildPage01(BrandManualSpec s, ResolvedBrandAssets assets, String acc, String secAcc, String txtCol, String muted) {
+        String logoVisual = ResolvedBrandAssets.isPresent(assets.logoHorizontalDarkUri())
+                ? imgTag(assets.logoHorizontalDarkUri(), s.nomeMarca(), "max-width:74mm; max-height:15mm; width:auto; height:auto;")
+                : scaleSvg(artifactsGenerator.generateHorizontalLogoSvg(s, true, null), 260, 48);
+        String monoVisual = ResolvedBrandAssets.isPresent(assets.logoSimboloDarkUri())
+                ? imgTag(assets.logoSimboloDarkUri(), s.nomeMarca() + " simbolo", "width:50mm; height:50mm;")
+                : scaleSvg(artifactsGenerator.generateMonogramSvg(s, true), 195, 195);
         return """
                 <div class="slide cover-slide">
                     <div class="top-accent-strip"></div>
@@ -95,8 +100,8 @@ final class EditorialIdentityPages {
                     </div>
                 </div>
                 """.formatted(
-                logoSvg, acc, txtCol, acc, secAcc, txtCol, esc(s.tagline()), muted, esc(s.descricaoBigIdea()),
-                s.bgSurfaceDark(), monoWater, muted,
+                logoVisual, acc, txtCol, acc, secAcc, txtCol, esc(s.tagline()), muted, esc(s.descricaoBigIdea()),
+                s.bgSurfaceDark(), monoVisual, muted,
                 secAcc, txtCol, esc(s.titular()), esc(s.localizacao()),
                 secAcc, txtCol, esc(s.posicionamento()), esc(s.bigIdea()),
                 secAcc, txtCol, esc(s.escopo()),

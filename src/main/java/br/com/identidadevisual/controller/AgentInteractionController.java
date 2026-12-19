@@ -148,7 +148,7 @@ public class AgentInteractionController {
 
     @GetMapping(value = "/manuals/{artifactName}")
     @Tag(name = "Manuais PDF")
-    @Operation(summary = "Baixa o arquivo gerado do manual (PDF, CSS tokens, W3C tokens.json, DESIGN.md, SVG ou preview PNG)")
+    @Operation(summary = "Baixa o arquivo gerado do manual (PDF, CSS tokens, W3C tokens.json, DESIGN.md, SVG ou imagens PNG/JPEG/WebP)")
     public ResponseEntity<byte[]> downloadManual(
             @PathVariable String sessionId,
             @PathVariable String artifactName,
@@ -177,6 +177,12 @@ public class AgentInteractionController {
         }
         if (lower.endsWith(".png")) {
             return MediaType.IMAGE_PNG;
+        }
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
+            return MediaType.IMAGE_JPEG;
+        }
+        if (lower.endsWith(".webp")) {
+            return MediaType.parseMediaType("image/webp");
         }
         if (lower.endsWith(".zip")) {
             return MediaType.parseMediaType("application/zip");

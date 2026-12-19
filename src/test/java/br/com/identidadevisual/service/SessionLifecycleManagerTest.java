@@ -24,7 +24,7 @@ class SessionLifecycleManagerTest {
     @Test
     void shouldEvictExpiredSessionsFromMemoryAndDiskWhileKeepingActiveOnes() {
         AgentProperties agentProps = new AgentProperties(
-                "identidade-visual", "gemini-3.8-flash", "skills", tempDir.toString(), 1024 * 1024, 120L
+                "identidade-visual", "gemini-helium", "skills", tempDir.toString(), 1024 * 1024, 180L
         );
         SessionLifecycleProperties lifecycleProps = new SessionLifecycleProperties(120, 300_000, true);
         InMemorySessionService sessionService = new InMemorySessionService();

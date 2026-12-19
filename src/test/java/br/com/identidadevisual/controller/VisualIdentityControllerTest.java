@@ -195,6 +195,26 @@ class VisualIdentityControllerTest {
                 "logo-monograma-dark-brasa-grao.svg",
                 "Brasa & Grao", "1.0", "<svg/>".getBytes(StandardCharsets.UTF_8)
         );
+        manualArtifactRegistry.saveAndRegister(
+                "bundle-user", sessionId,
+                "logo-simbolo-dark-brasa-grao.png",
+                "Brasa & Grao", "1.0", new byte[]{1, 2, 3, 4}
+        );
+        manualArtifactRegistry.saveAndRegister(
+                "bundle-user", sessionId,
+                "icone-01-seguranca-brasa-grao.png",
+                "Brasa & Grao", "1.0", new byte[]{1, 2, 3, 4}
+        );
+        manualArtifactRegistry.saveAndRegister(
+                "bundle-user", sessionId,
+                "banner-og-brasa-grao.png",
+                "Brasa & Grao", "1.0", new byte[]{1, 2, 3, 4}
+        );
+        manualArtifactRegistry.saveAndRegister(
+                "bundle-user", sessionId,
+                "direcao-visual-brasa-grao.png",
+                "Brasa & Grao", "1.0", new byte[]{1, 2, 3, 4}
+        );
 
         MvcResult zipResult = mockMvc.perform(get("/api/v1/sessions/{sessionId}/manuals/bundle.zip", sessionId)
                         .param("userId", "bundle-user"))
@@ -216,8 +236,17 @@ class VisualIdentityControllerTest {
                 "manual-identidade-visual-brasa-grao-v1-0.pdf",
                 "tokens/design-tokens-brasa-grao.tokens.json",
                 "logos/logo-monograma-dark-brasa-grao.svg",
+                "logos/logo-simbolo-dark-brasa-grao.png",
+                "icons/icone-01-seguranca-brasa-grao.png",
+                "banners/banner-og-brasa-grao.png",
+                "visuals/direcao-visual-brasa-grao.png",
                 "README-BRAND-KIT.txt"
         );
+
+        mockMvc.perform(get("/api/v1/sessions/{sessionId}/manuals/banner-og-brasa-grao.png", sessionId)
+                        .param("userId", "bundle-user"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.IMAGE_PNG));
 
         // Sessao REST de usuario customizado nao deve vazar quando userId e omitido
         mockMvc.perform(get("/api/v1/sessions/{sessionId}/manuals/bundle.zip", sessionId))

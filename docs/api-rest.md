@@ -248,6 +248,8 @@ curl -s "http://localhost:8080/api/v1/sessions/$SESSION_ID/manuals?userId=client
   - `.md` → `text/markdown;charset=UTF-8`
   - `.svg` → `image/svg+xml`
   - `.png` → `image/png`
+  - `.jpg` / `.jpeg` → `image/jpeg`
+  - `.webp` → `image/webp`
   - `.zip` → `application/zip`
   - outros (`.pdf`) → `application/pdf`
 - Retorna `Content-Disposition: attachment; filename="<artifactName>"`.
@@ -266,8 +268,11 @@ curl -o manual.pdf \
 - **Estrutura do arquivo ZIP:**
   - Raiz: PDF do manual, `DESIGN-<slug>.md` e `README-BRAND-KIT.txt` com manifesto de tamanhos.
   - `tokens/`: `design-tokens-<slug>.css` e `design-tokens-<slug>.tokens.json` (W3C DTCG).
-  - `logos/`: variações vetoriais `logo-monograma-dark/light` e `logo-horizontal-dark/light/mono` `.svg`.
-  - `previews/`: PNGs de inspeção visual renderizados na sessão.
+  - `logos/`: variações vetoriais `.svg` (`logo-monograma-dark/light`, `logo-horizontal-dark/light/mono`) e logotipos raster PNG/JPEG/WebP gerados via Nano Banana 3 (`logo-simbolo-dark/light-<slug>.png`, `logo-horizontal-dark/light-<slug>.png`).
+  - `icons/`: 6 ícones PNG individuais (`icone-01-*.png` a `icone-06-*.png`).
+  - `banners/`: banners OpenGraph/Hero (`banner-*.png`).
+  - `visuals/`: imagem de direção visual/fotográfica (`direcao-visual-*.png`) e peças sociais (`social-*.png`).
+  - `previews/`: PNGs de inspeção visual renderizados na sessão (`preview-*.png`).
 
 ```bash
 curl -o brand-kit.zip \

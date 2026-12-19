@@ -10,6 +10,7 @@ import java.util.Locale;
 import static br.com.identidadevisual.pdf.EditorialTemplateSupport.chromeEnd;
 import static br.com.identidadevisual.pdf.EditorialTemplateSupport.chromeStart;
 import static br.com.identidadevisual.pdf.EditorialTemplateSupport.esc;
+import static br.com.identidadevisual.pdf.EditorialTemplateSupport.imgTag;
 import static br.com.identidadevisual.pdf.EditorialTemplateSupport.limit;
 import static br.com.identidadevisual.pdf.EditorialTemplateSupport.scaleSvg;
 
@@ -24,11 +25,11 @@ final class EditorialDesignSystemPages {
         this.artifactsGenerator = artifactsGenerator;
     }
 
-    String buildAll(BrandManualSpec s, String acc) {
+    String buildAll(BrandManualSpec s, ResolvedBrandAssets assets, String acc) {
         return buildPage09(s, acc)
                 + buildPage10(s, acc)
-                + buildPage11(s)
-                + buildPage12(s, acc);
+                + buildPage11(s, assets)
+                + buildPage12(s, assets, acc);
     }
 
     private String buildPage09(BrandManualSpec s, String acc) {
@@ -168,22 +169,49 @@ final class EditorialDesignSystemPages {
                 + chromeEnd(s, 10);
     }
 
-    private String buildPage11(BrandManualSpec s) {
+    private String buildPage11(BrandManualSpec s, ResolvedBrandAssets assets) {
         StringBuilder iconsHtml = new StringBuilder();
         List<String> labels = limit(s.iconesLabels(), 6);
         for (int i = 0; i < labels.size(); i++) {
             String strokeCol = (i % 2 == 0) ? s.destaqueDark() : s.accentSecundarioDark();
-            iconsHtml.append("""
-                    <div style="display:inline-block; width:31%%; text-align:center; margin-bottom:2.5mm;">
+            String iconUri = assets.iconUriAt(i);
+            String iconBoxInner;
+            if (iconUri != null) {
+                iconBoxInner = imgTag(iconUri, labels.get(i), "width:10.5mm; height:10.5mm; border-radius:" + s.raioBordaPx() + "px; border:0.6pt solid " + strokeCol + ";");
+            } else {
+                iconBoxInner = """
                         <div style="display:inline-block; width:10mm; height:10mm; background-color:%s; border:0.6pt solid %s; border-radius:%dpx; padding-top:2mm;">
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16">
                                 <rect x="4" y="4" width="16" height="16" fill="none" stroke="%s" stroke-width="1.8"/>
                                 <line x1="8" y1="12" x2="16" y2="12" stroke="%s" stroke-width="1.8"/>
                             </svg>
                         </div>
+                        """.formatted(s.bgCanvasDark(), strokeCol, s.raioBordaPx(), strokeCol, strokeCol);
+            }
+            iconsHtml.append("""
+                    <div style="display:inline-block; width:31%%; text-align:center; margin-bottom:2.5mm; vertical-align:top;">
+                        %s
                         <div style="font-size:6.6pt; color:%s; margin-top:0.8mm;">%s</div>
                     </div>
-                    """.formatted(s.bgCanvasDark(), strokeCol, s.raioBordaPx(), strokeCol, strokeCol, s.mutedLight(), esc(labels.get(i))));
+                    """.formatted(iconBoxInner, s.mutedLight(), esc(labels.get(i))));
+        }
+
+        String visualDirectionBlock;
+        if (ResolvedBrandAssets.isPresent(assets.direcaoVisualUri())) {
+            visualDirectionBlock = imgTag(
+                    assets.direcaoVisualUri(),
+                    "Direcao visual " + s.nomeMarca(),
+                    "width:100%%; max-height:36mm; height:auto; border:0.5pt solid #334155;"
+            );
+        } else {
+            visualDirectionBlock = """
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 110" width="160" height="96">
+                        <rect x="2" y="2" width="176" height="106" fill="%s" stroke="%s" stroke-width="1"/>
+                        <rect x="12" y="14" width="76" height="82" fill="%s" stroke="#334155" stroke-width="0.8"/>
+                        <circle cx="132" cy="42" r="16" fill="%s" fill-opacity="0.7"/>
+                        <rect x="108" y="64" width="48" height="32" fill="%s" fill-opacity="0.7"/>
+                    </svg>
+                    """.formatted(s.bgSurfaceDark(), s.destaqueDark(), s.bgCardDark(), s.destaqueDark(), s.accentSecundarioDark());
         }
 
         StringBuilder imgSpecs = new StringBuilder();
@@ -232,13 +260,8 @@ final class EditorialDesignSystemPages {
                                 <table style="width:100%%; border-collapse:collapse; table-layout:fixed; margin-bottom:3mm;">
                                     <tr>
                                         <td style="width:42%%; vertical-align:top; padding-right:4mm;">
-                                            <div style="background-color:%s; border:0.6pt solid #263449; padding:5mm; text-align:center;">
-                                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 110" width="160" height="96">
-                                                    <rect x="2" y="2" width="176" height="106" fill="%s" stroke="%s" stroke-width="1"/>
-                                                    <rect x="12" y="14" width="76" height="82" fill="%s" stroke="#334155" stroke-width="0.8"/>
-                                                    <circle cx="132" cy="42" r="16" fill="%s" fill-opacity="0.7"/>
-                                                    <rect x="108" y="64" width="48" height="32" fill="%s" fill-opacity="0.7"/>
-                                                </svg>
+                                            <div style="background-color:%s; border:0.6pt solid #263449; padding:3.5mm; text-align:center;">
+                                                %s
                                                 <div style="font-size:6.4pt; color:%s; margin-top:1.5mm;">Composição limpa · Scrim protetor · Paleta fiel</div>
                                             </div>
                                         </td>
@@ -268,7 +291,7 @@ final class EditorialDesignSystemPages {
                 """.formatted(
                 esc(s.grafismosDescricao()), s.destaqueDark(), s.bgCanvasDark(), s.textoDark(), s.raioBordaPx(),
                 esc(s.iconografiaDescricao()), iconsHtml.toString(),
-                s.bgCanvasDark(), s.bgSurfaceDark(), s.destaqueDark(), s.bgCardDark(), s.destaqueDark(), s.accentSecundarioDark(), s.mutedDark(),
+                s.bgCanvasDark(), visualDirectionBlock, s.mutedDark(),
                 imgSpecs.toString(),
                 s.accentSecundarioLight(), s.accentSecundarioLight(), dos.toString(),
                 s.erroLight(), s.erroLight(), donts.toString()
@@ -276,7 +299,7 @@ final class EditorialDesignSystemPages {
                 + chromeEnd(s, 11);
     }
 
-    private String buildPage12(BrandManualSpec s, String acc) {
+    private String buildPage12(BrandManualSpec s, ResolvedBrandAssets assets, String acc) {
         StringBuilder anatomia = new StringBuilder();
         for (ItemDesc a : limit(s.anatomiaHero(), 4)) {
             anatomia.append("<p class=\"tight\" style=\"font-size:7.5pt;\"><strong style=\"color:").append(acc).append(";\">")
@@ -316,15 +339,15 @@ final class EditorialDesignSystemPages {
                     </tr>
                 </table>
                 """.formatted(
-                heroMockup(s, true),
-                heroMockup(s, false),
+                heroMockup(s, assets, true),
+                heroMockup(s, assets, false),
                 anatomia.toString(),
                 rotas.toString()
         )
                 + chromeEnd(s, 12);
     }
 
-    private String heroMockup(BrandManualSpec s, boolean dark) {
+    private String heroMockup(BrandManualSpec s, ResolvedBrandAssets assets, boolean dark) {
         String bg = dark ? s.bgCanvasDark() : s.bgCanvasLight();
         String surf = dark ? s.bgSurfaceDark() : s.bgSurfaceLight();
         String fg = dark ? s.textoDark() : s.textoLight();
@@ -332,7 +355,10 @@ final class EditorialDesignSystemPages {
         String btnBg = dark ? s.destaqueDark() : s.destaqueLight();
         String btnTxt = ColorMath.isLight(btnBg) ? s.bgCanvasDark() : "#FFFFFF";
         String sec = dark ? s.accentSecundarioDark() : s.accentSecundarioLight();
-        String logo = scaleSvg(artifactsGenerator.generateHorizontalLogoSvg(s, dark, null), 108, 20);
+        String horizUri = dark ? assets.logoHorizontalDarkUri() : assets.logoHorizontalLightUri();
+        String logo = ResolvedBrandAssets.isPresent(horizUri)
+                ? imgTag(horizUri, s.nomeMarca(), "max-width:30mm; max-height:6mm; width:auto; height:auto;")
+                : scaleSvg(artifactsGenerator.generateHorizontalLogoSvg(s, dark, null), 108, 20);
 
         StringBuilder nav = new StringBuilder();
         for (String link : limit(s.navLinks(), 4)) {

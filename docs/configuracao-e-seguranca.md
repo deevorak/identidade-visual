@@ -15,12 +15,16 @@ Configuradas em [application.properties](../src/main/resources/application.prope
 | `GOOGLE_GENAI_USE_VERTEXAI` | *(lida pelo Google GenAI SDK)* | `false` | Defina `TRUE` para usar Vertex AI em vez de API Key. |
 | `GOOGLE_CLOUD_PROJECT` | *(lida pelo Google GenAI SDK)* | — | ID do projeto GCP (quando usando Vertex AI). |
 | `GOOGLE_CLOUD_LOCATION` | *(lida pelo Google GenAI SDK)* | — | Região GCP, ex.: `us-central1` (quando usando Vertex AI). |
-| `ADK_MODEL` / `MODEL_NAME` | `app.agent.model` | `gemini-3.8-flash` | Modelo Gemini executado pelo `LlmAgent`. |
+| `ADK_MODEL` / `MODEL_NAME` | `app.agent.model` | `gemini-helium` | Modelo Gemini textual/orquestrador executado pelo `LlmAgent`. |
+| `ADK_IMAGE_MODEL` / `IMAGE_MODEL_NAME` | `app.image.model` | `gemini-nano-banana-3` | Modelo usado para geração de logotipos, ícones, banners, posts sociais e direção visual. |
+| `APP_IMAGE_GENERATION_ENABLED` | `app.image.enabled` | `true` | Habilita/desabilita a geração de imagens via Nano Banana 3 (quando `false`, usa fallback SVG). |
+| `APP_IMAGE_DEFAULT_SIZE` | `app.image.default-size` | `1K` | Resolução padrão das imagens geradas (`1K`, `2K` ou `4K`). |
+| `APP_IMAGE_TIMEOUT_SECONDS` | `app.image.timeout-seconds` | `60` | Timeout máximo (segundos) por imagem gerada. |
 | `SERVER_PORT` | `server.port` | `8080` | Porta HTTP da aplicação Spring Boot. |
 | `APP_SKILLS_PATH` | `app.agent.skills-path` | `skills` | Diretório lido pelo `LocalSkillSource` (`/app/skills` no container). |
 | `APP_STORAGE_PATH` | `app.agent.storage-path` | `storage/manuals` | Diretório de persistência de artefatos (`/app/storage/manuals` no container). |
 | `APP_DEV_UI_ENABLED` | `app.dev-ui.enabled` | `true` | Habilita/desabilita rotas estáticas e redirecionamentos da ADK Web Dev UI (`/dev-ui/`). **Recomenda-se `false` em produção.** |
-| `APP_AGENT_TURN_TIMEOUT_SECONDS` | `app.agent.turn-timeout-seconds` | `120` | Timeout máximo (segundos) por turno do agente ADK. |
+| `APP_AGENT_TURN_TIMEOUT_SECONDS` | `app.agent.turn-timeout-seconds` | `180` | Timeout máximo (segundos) por turno do agente ADK. |
 | `APP_SESSION_TTL_MINUTES` | `app.session.ttl-minutes` | `120` | Tempo de expiração (TTL) de sessões inativas em memória e disco. |
 | `APP_SESSION_CLEANUP_INTERVAL_MS` | `app.session.cleanup-interval-ms` | `300000` | Intervalo de execução do job `@Scheduled` de expiração (`5 min`). |
 | `APP_SESSION_CLEANUP_ENABLED` | `app.session.cleanup-enabled` | `true` | Habilita o agendamento de limpeza de TTL e buckets. |
@@ -85,7 +89,8 @@ Além de manter as dependências livres de CVEs conhecidas no [pom.xml](../pom.x
 ### B. Sanitização de SVG/XHTML e isolamento do motor PDF
 - **[BrandArtifactsGenerator.java](../src/main/java/br/com/identidadevisual/pdf/BrandArtifactsGenerator.java):** `sanitizeSvgDocument` remove elementos de risco (`script`, `foreignObject`, `color-profile`, `image`, `feImage`, `font`, `font-face*`, `iframe`, `object`, `embed`, `a`, `handler`, `set`, `animate*`), `<style>` com `@import` ou `url(...)` externo, atributos `xml:base`/`:base`, handlers `on*` e `href`/`xlink:href` externos (preservando apenas referências internas `#id`).
 - **[PdfManualGenerator.java](../src/main/java/br/com/identidadevisual/pdf/PdfManualGenerator.java):** `sanitizeToXhtml` aplica sanitização equivalente sobre o HTML/SVG livre no modo legado.
-- **[EditorialBrandManualGenerator.java](../src/main/java/br/com/identidadevisual/pdf/EditorialBrandManualGenerator.java) & [PdfManualGenerator.java](../src/main/java/br/com/identidadevisual/pdf/PdfManualGenerator.java):** configuram `builder.useUriResolver((baseUri, uri) -> null)` no OpenHTMLtoPDF, impedindo qualquer resolução de rede ou acesso a `file://` durante a renderização pelo Batik/PDFBox (as fontes vêm do classpath via `BundledFontsRegistrar`).
+- **[EditorialBrandManualGenerator.java](../src/main/java/br/com/identidadevisual/pdf/EditorialBrandManualGenerator.java):** configura `useUriResolver` para permitir **apenas** `data:image/png;base64,`, `data:image/jpeg;base64,` e `data:image/webp;base64,` (resolvidos exclusivamente a partir de artefatos isolados na sessão do usuário via `ResolvedBrandAssets`), mantendo bloqueio total a `http://`, `https://`, `file://` e `data:image/svg+xml`. As fontes continuam vindo exclusivamente do classpath via `BundledFontsRegistrar`.
+- **[PdfManualGenerator.java](../src/main/java/br/com/identidadevisual/pdf/PdfManualGenerator.java):** no modo legado, mantém `builder.useUriResolver((baseUri, uri) -> null)` no OpenHTMLtoPDF, impedindo qualquer resolução externa ou acesso a `file://` durante a renderização pelo Batik/PDFBox.
 
 ### C. Proteção contra Path Traversal e uploads inválidos
 - **[ReferenceFileService.java](../src/main/java/br/com/identidadevisual/service/ReferenceFileService.java):** sanitiza nomes de arquivo enviados (`sanitizeFilename`), valida whitelist estrita de tipos MIME/extensões e impõe limite por arquivo.

@@ -1,21 +1,23 @@
 # Catálogo de Ferramentas ADK
 
-O agente `identidade_visual_agent` combina **2 ferramentas nativas do Google ADK** com **10 ferramentas Java determinísticas** registradas em [AdkConfig.java](../src/main/java/br/com/identidadevisual/config/AdkConfig.java).
+O agente `identidade_visual_agent` combina **2 ferramentas nativas do Google ADK** com **12 ferramentas Java** (10 determinísticas + 2 de geração visual via Nano Banana 3) registradas em [AdkConfig.java](../src/main/java/br/com/identidadevisual/config/AdkConfig.java).
 
 ## Visão Geral
 
 | Ferramenta | Origem | Quando o agente usa |
 | :--- | :--- | :--- |
 | `load_skill` | ADK `SkillToolset` | Carregar `identidade-visual` no início da sessão e `frontend-design` sob demanda. |
-| `load_artifacts` | ADK `LoadArtifactsTool` | Inspecionar visualmente imagens/PDFs anexados pelo usuário ou previews PNG gerados do manual. |
+| `load_artifacts` | ADK `LoadArtifactsTool` | Inspecionar visualmente imagens/PDFs anexados pelo usuário, ativos Nano Banana 3 ou previews PNG gerados do manual. |
 | `extrairConteudoSite` | `WebsiteExtractionTools` | Extrair estrutura, metadados, tokens CSS, fontes e `favicon.svg` quando uma URL é informada. |
 | `compararSitesConcorrentes` | `WebsiteExtractionTools` | Comparar lado a lado até 4 URLs de concorrentes (cores, fontes, raios, CTAs e oportunidades). |
 | `analisarCorEContrasteWcag` | `ColorAndWcagTools` | Calcular HEX/RGB/CMYK e razão de contraste WCAG 2.1 antes da Fase 2 e da Fase 3. |
 | `extrairPaletaDeImagem` | `ColorAndWcagTools` | Extrair 3 a 8 cores dominantes reais (Median Cut / SVG) de uma imagem ou logo salvo na sessão. |
 | `gerarPaletaHarmonica` | `ColorAndWcagTools` | Gerar escala tonal `50`–`950`, harmonias e pares Light/Dark ajustados para WCAG AA/AAA. |
 | `listarArquivosReferencia` | `ReferenceFileTools` | Listar os arquivos de referência enviados na sessão com `artifactName` e MIME type. |
+| `gerarImagemMarca` | `BrandImageTools` | Gerar ou evoluir individualmente um logotipo, ícone, banner (`banner_og`/`banner_hero`), post social `4:5` ou imagem de direção visual via `gemini-nano-banana-3`. |
+| `gerarKitVisualMarca` | `BrandImageTools` | Gerar em etapas (símbolo âncora dark → paralelo via Virtual Threads) o kit visual completo: logos dark/light, **6 ícones PNG individuais**, direção visual e banner OpenGraph. |
 | `validarEspecificacaoManual` | `PdfManualTools` | Validar contraste WCAG dos pares principais e limites de texto antes de renderizar o PDF. |
-| `gerarManualEditorial16PaginasPdf` | `PdfManualTools` | Gerar o PDF de 16 páginas A4 Paisagem + `.css`, W3C `.tokens.json`, `DESIGN.md` e 5 variações `.svg`. |
+| `gerarManualEditorial16PaginasPdf` | `PdfManualTools` | Gerar o PDF de 16 páginas A4 Paisagem (incorporando `ativosVisuais` PNG com fallback SVG) + `.css`, W3C `.tokens.json`, `DESIGN.md` e 5 variações `.svg`. |
 | `renderizarPreviewPaginasPdf` | `PdfManualTools` | Converter páginas do PDF em PNG (110 DPI) para inspeção visual (QA) via `load_artifacts`. |
 | `gerarManualIdentidadeVisualPdf` | `PdfManualTools` | Gerar PDF A4 retrato a partir de HTML livre (modo legado). |
 
@@ -299,3 +301,56 @@ Gera um PDF em formato **A4 Retrato** a partir de HTML semântico livre (`conteu
 - **`gerarPaletaHarmonica(corBaseHex, esquema, modo)`** ([ColorAndWcagTools.java](../src/main/java/br/com/identidadevisual/tools/ColorAndWcagTools.java) + [ColorMath.java](../src/main/java/br/com/identidadevisual/pdf/ColorMath.java)): calcula escala tonal (`50`–`950`), harmonias (`complementar`, `analoga`, `triade`, `split-complementar`, `monocromatica`) e pares Light/Dark ajustados para WCAG AA/AAA.
 - **`validarEspecificacaoManual(specJson)`** ([PdfManualTools.java](../src/main/java/br/com/identidadevisual/tools/PdfManualTools.java) + [BrandManualSpecValidator.java](../src/main/java/br/com/identidadevisual/pdf/BrandManualSpecValidator.java)): verifica 8 pares principais de contraste WCAG (`ERROR`/`WARNING`) e limites de caracteres/itens em caixas A4 paisagem antes da renderização.
 - **`compararSitesConcorrentes(urls)`** ([WebsiteExtractionTools.java](../src/main/java/br/com/identidadevisual/tools/WebsiteExtractionTools.java)): extrai até 4 URLs públicas com proteção anti-SSRF, apontando `coresComuns`, `fontesComuns`, `distribuicaoTema` e `oportunidadesDiferenciacao`.
+
+---
+
+## 8. Geração de Ativos Visuais via Nano Banana 3 (`gerarImagemMarca` e `gerarKitVisualMarca`)
+
+Implementadas em [BrandImageTools.java](../src/main/java/br/com/identidadevisual/tools/BrandImageTools.java) e apoiadas pelo pacote `br.com.identidadevisual.image` ([BrandAssetType.java](../src/main/java/br/com/identidadevisual/image/BrandAssetType.java), [BrandImagePromptBuilder.java](../src/main/java/br/com/identidadevisual/image/BrandImagePromptBuilder.java) e [GeminiImageGenerationService.java](../src/main/java/br/com/identidadevisual/image/GeminiImageGenerationService.java)), utilizando o modelo **`gemini-nano-banana-3`** (configurável via `ADK_IMAGE_MODEL`).
+
+Quando `app.image.enabled=false`, ambas retornam `status: "disabled"` com `fallbackDisponivel: true` para que o agente siga normalmente com o fallback vetorial SVG.
+
+### 8.1 `gerarImagemMarca(...)`
+
+Gera ou evolui individualmente um ativo visual PNG e o salva na sessão (tanto no `ToolContext` para QA via `load_artifacts` quanto no `ManualArtifactRegistry` para download individual e inclusão no Brand Kit `.zip`).
+
+- **Parâmetros obrigatórios:** `tipoAtivo`, `nomeMarca`, `descricaoVisual`.
+- **Parâmetros opcionais (`optional = true`):** `coresHex`, `fundo` (`dark` | `light` | `transparente`), `proporcao` (ex.: `1:1`, `16:9`, `4:5`), `resolucao` (`1K` | `2K` | `4K`), `rotuloAtivo` (sufixo para diferenciar ícones/banners), `referenciaArtifactName` (nome de imagem já salva na sessão para evolução ou consistência visual).
+- **Tipos aceitos em `tipoAtivo`:** `logo_simbolo_dark`, `logo_simbolo_light`, `logo_horizontal_dark`, `logo_horizontal_light`, `icone`, `banner_og`, `banner_hero`, `social_post` e `direcao_visual` (além de aliases comuns como `logo`, `favicon`, `wordmark`, `banner`, `instagram`, `moodboard`).
+
+### 8.2 `gerarKitVisualMarca(...)`
+
+Orquestra em **2 etapas** a geração completa do kit visual da marca com consistência estética:
+
+1. **Etapa 1 (âncora sequencial):** gera `logo-simbolo-dark-<slug>.png` (reutilizando `referenciaArtifactName`, se informado).
+2. **Etapa 2 (paralela via Virtual Threads):** usando os bytes do símbolo âncora como referência multimodal para as variações de logo e peças da marca, gera simultaneamente:
+   - `logo-simbolo-light-<slug>.png`
+   - `logo-horizontal-dark-<slug>.png` e `logo-horizontal-light-<slug>.png`
+   - **6 ícones PNG individuais** (`icone-01-<label>-<slug>.png` a `icone-06-<label>-<slug>.png`) para a Página 11
+   - `direcao-visual-<slug>.png` (`16:9`) para a Página 11
+   - `banner-og-<slug>.png` (`16:9`) para a Página 15
+   - `social-post-<slug>.png` (`4:5`, opcional — gerado quando `socialPostDescricao` é informado)
+
+- **Parâmetros:** `nomeMarca`, `bigIdea`, `conceitoSimbolo`, `conceitoWordmark`, `coresHex`, `modoPadrao`, `estiloIcones`, `iconesLabelsCsv`, `direcaoVisualDescricao`, `bannerOgDescricao` e os opcionais `socialPostDescricao` e `referenciaArtifactName`.
+- **Resiliência:** falhas individuais são isoladas em `falhas` sem descartar os ativos gerados com sucesso (`status: "partial"`).
+- **Integração com o PDF:** retorna o objeto `ativosVisuais` pronto para ser passado no `specJson` de `gerarManualEditorial16PaginasPdf`:
+
+```json
+{
+  "logoSimboloDark": "logo-simbolo-dark-rocha-tech.png",
+  "logoSimboloLight": "logo-simbolo-light-rocha-tech.png",
+  "logoHorizontalDark": "logo-horizontal-dark-rocha-tech.png",
+  "logoHorizontalLight": "logo-horizontal-light-rocha-tech.png",
+  "icones": [
+    "icone-01-estrategia-rocha-tech.png",
+    "icone-02-seguranca-rocha-tech.png",
+    "icone-03-arquitetura-rocha-tech.png",
+    "icone-04-agenda-rocha-tech.png",
+    "icone-05-metricas-rocha-tech.png",
+    "icone-06-conexao-rocha-tech.png"
+  ],
+  "direcaoVisual": "direcao-visual-rocha-tech.png",
+  "bannerOg": "banner-og-rocha-tech.png",
+  "socialPost": "social-post-rocha-tech.png"
+}
+```

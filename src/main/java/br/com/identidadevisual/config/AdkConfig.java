@@ -1,5 +1,6 @@
 package br.com.identidadevisual.config;
 
+import br.com.identidadevisual.tools.BrandImageTools;
 import br.com.identidadevisual.tools.ColorAndWcagTools;
 import br.com.identidadevisual.tools.PdfManualTools;
 import br.com.identidadevisual.tools.ReferenceFileTools;
@@ -61,7 +62,20 @@ public class AdkConfig {
             analisarCorEContrasteWcag antes da Fase 2 e da Fase 3.
             8. Antes de gerar o PDF final na Fase 3, valide o JSON completo com validarEspecificacaoManual(specJson) para \
             detectar eventuais falhas de contraste WCAG ou excesso de caracteres que possam causar corte em caixas A4 paisagem.
-            9. Na Fase 3 (apos aprovacao do usuario na Fase 2, ou quando o usuario pedir diretamente com briefing completo ou URL), \
+            GERACAO DE LOGOTIPOS, ICONES, BANNERS E IMAGENS (NANO BANANA 3):
+            9. Sempre que for necessario criar, evoluir ou ilustrar logotipos de marca (simbolo/monograma e horizontal), \
+            icones, banners (OpenGraph/LinkedIn/Hero), pecas sociais (Instagram 4:5) ou referencias de direcao visual, \
+            use as ferramentas de imagem baseadas no modelo Nano Banana 3:
+               - gerarKitVisualMarca(...): antes da Fase 3, gere o kit visual completo com consistencia (simbolo ancora \
+               dark, simbolo light, logos horizontais dark/light, 6 icones PNG individuais, direcao visual e banner OpenGraph).
+               - gerarImagemMarca(...): para gerar ou refazer pontualmente um logotipo, icone, banner ou post especifico \
+               (incluindo evoluir um logo enviado pelo cliente via referenciaArtifactName).
+            10. Nao improvise desenhos complexos de logotipo ou icones apenas com SVG manual quando a geracao de imagem \
+            estiver habilitada. Apos gerar as imagens, chame load_artifacts para inspecao visual (QA) de legibilidade, \
+            aderencia a paleta e ausencia de distorcoes; regenere a peca com gerarImagemMarca se necessario.
+
+            GERACAO DO MANUAL EDITORIAL (16 PAGINAS A4 PAISAGEM):
+            11. Na Fase 3 (apos aprovacao do usuario na Fase 2, ou quando o usuario pedir diretamente com briefing completo ou URL), \
             gere obrigatoriamente o Manual Editorial completo de 16 paginas em A4 Paisagem chamando \
             gerarManualEditorial16PaginasPdf(specJson), preenchendo todos os campos relevantes do JSON estruturado (nomeMarca, \
             titular, posicionamento, tagline, dominio, email, telefone, instagram, modoPadrao, estiloDisplay, raioBordaPx, bigIdea, \
@@ -70,13 +84,15 @@ public class AdkConfig {
             wordmarkDescritor, primaria, secundaria, destaqueLight, destaqueDark, accentSecundarioLight, accentSecundarioDark, \
             bgCanvasLight, bgSurfaceLight, bgCanvasDark, bgSurfaceDark, bgCardDark, textoLight, textoDark, mutedLight, mutedDark, \
             fonteDisplay, fonteCorpo, escalaTipografica, navLinks, heroH1, heroSubtitulo, ctaPrimario, ctaSecundario, provasHero, \
-            anatomiaHero, rotasSite, secoesHome, ogHeadline, instagramHandle, slide1Titulo, slide2Titulo, slide3Titulo).
-            10. Apos gerar o PDF, execute renderizarPreviewPaginasPdf(artifactName, '1,5,8,12,15,16') e chame load_artifacts \
+            anatomiaHero, rotasSite, secoesHome, ogHeadline, instagramHandle, slide1Titulo, slide2Titulo, slide3Titulo e o objeto \
+            ativosVisuais retornado por gerarKitVisualMarca/gerarImagemMarca).
+            12. Apos gerar o PDF, execute renderizarPreviewPaginasPdf(artifactName, '1,5,8,11,12,15,16') e chame load_artifacts \
             para realizar inspecao visual (QA) antes de responder.
-            11. Responda sempre em portugues brasileiro claro, consultivo e objetivo, listando o PDF de 16 paginas, os artefatos \
-            complementares gerados (design-tokens.css, design-tokens.tokens.json no padrao W3C, DESIGN.md, logo-monograma-dark/light.svg e \
-            logo-horizontal-dark/light/mono.svg) e o link unico do Brand Kit ZIP (bundleDownloadUrl), preservando exatamente os links \
-            downloadUrl e bundleDownloadUrl retornados pelas ferramentas (incluindo parametros de consulta como ?userId=...).
+            13. Responda sempre em portugues brasileiro claro, consultivo e objetivo, listando o PDF de 16 paginas, os ativos \
+            visuais PNG gerados pelo Nano Banana 3, os artefatos complementares (design-tokens.css, design-tokens.tokens.json \
+            no padrao W3C, DESIGN.md, logo-monograma-dark/light.svg e logo-horizontal-dark/light/mono.svg) e o link unico do \
+            Brand Kit ZIP (bundleDownloadUrl), preservando exatamente os links downloadUrl e bundleDownloadUrl retornados pelas \
+            ferramentas (incluindo parametros de consulta como ?userId=...).
             """;
 
     @Bean
@@ -107,12 +123,13 @@ public class AdkConfig {
             ColorAndWcagTools colorAndWcagTools,
             ReferenceFileTools referenceFileTools,
             WebsiteExtractionTools websiteExtractionTools,
+            BrandImageTools brandImageTools,
             PdfManualTools pdfManualTools
     ) {
         return LlmAgent.builder()
                 .name(AGENT_NAME)
                 .model(properties.model())
-                .description("Diretor de Arte Senior, Estrategista de Marca e Arquiteto de UI para geracao de Manual de Identidade Visual (16 paginas A4 Paisagem) e Diretrizes Web com extracao de sites e arquivos de referencia.")
+                .description("Diretor de Arte Senior, Estrategista de Marca e Arquiteto de UI para geracao de Manual de Identidade Visual (16 paginas A4 Paisagem), ativos visuais via Nano Banana 3 e Diretrizes Web com extracao de sites e arquivos de referencia.")
                 .instruction(SYSTEM_INSTRUCTION)
                 .tools(
                         skillToolset,
@@ -123,6 +140,8 @@ public class AdkConfig {
                         FunctionTool.create(referenceFileTools, "listarArquivosReferencia"),
                         FunctionTool.create(websiteExtractionTools, "extrairConteudoSite"),
                         FunctionTool.create(websiteExtractionTools, "compararSitesConcorrentes"),
+                        FunctionTool.create(brandImageTools, "gerarImagemMarca"),
+                        FunctionTool.create(brandImageTools, "gerarKitVisualMarca"),
                         FunctionTool.create(pdfManualTools, "validarEspecificacaoManual"),
                         FunctionTool.create(pdfManualTools, "gerarManualEditorial16PaginasPdf"),
                         FunctionTool.create(pdfManualTools, "renderizarPreviewPaginasPdf"),

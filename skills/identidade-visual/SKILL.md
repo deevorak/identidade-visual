@@ -64,13 +64,17 @@ Antes de gerar o PDF, apresente no chat uma síntese para aprovação do usuári
 1. **Síntese Estratégica:** "Big Idea" visual + 3 pilares estéticos derivados do briefing.
 2. **Proposta de Sistema Cromático (2 opções):** Tabela com códigos HEX, RGB e CMYK (Primária, Secundária, Destaque CTA, Apoio Claro e Escuro) + justificativa estratégica e notas de contraste WCAG.
 3. **Proposta Tipográfica:** Par de fontes gratuitas/licenciáveis para web (Google Fonts) para Títulos e Corpo/UI, com pesos recomendados.
-4. **Conceito do Logotipo e Direção do Site:** Descrição do símbolo/*wordmark* e proposta de hierarquia *Above the Fold* (chamada principal, subtítulo e CTA).
-5. **Pergunta de validação:** *"Essas diretrizes traduzem o posicionamento da marca? Deseja ajustar alguma cor, fonte ou conceito antes de eu gerar o PDF completo?"*
+4. **Conceito do Logotipo e Direção do Site:** Descrição do símbolo/*wordmark* e proposta de hierarquia *Above the Fold* (chamada principal, subtítulo e CTA). Se o usuário desejar validar o visual antes do PDF, gere uma prévia de logotipo via `gerarImagemMarca` (Nano Banana 3).
+5. **Pergunta de validação:** *"Essas diretrizes traduzem o posicionamento da marca? Deseja ajustar alguma cor, fonte ou conceito antes de eu gerar o kit visual e o PDF completo?"*
 
 ---
 
 ### Fase 3: Geração do PDF Detalhado
-Após a aprovação do usuário, gere um **arquivo PDF estático, diagramado e pronto para impressão/compartilhamento** seguindo exatamente a estrutura abaixo:
+*(com Ativos Visuais Nano Banana 3)*
+Após a aprovação do usuário:
+1. Gere o **kit visual real** com `gerarKitVisualMarca` (modelo Nano Banana 3): símbolo âncora dark, símbolo light, logotipos horizontais (dark/light), **6 ícones PNG individuais** (Página 11), imagem de direção visual (Página 11), banner OpenGraph 16:9 (Página 15) e post social 4:5 opcional. Caso o cliente tenha enviado um logo/moodboard existente, informe `referenciaArtifactName` para evoluí-lo com consistência.
+2. Inspecione os ativos gerados via `load_artifacts`. Se alguma peça precisar de ajuste, regenere pontualmente com `gerarImagemMarca`.
+3. Vincule o objeto `ativosVisuais` no `specJson` e gere o **arquivo PDF estático, diagramado e pronto para impressão/compartilhamento** seguindo exatamente a estrutura abaixo (os `.svg` leves permanecem como complemento/fallback no Brand Kit ZIP):
 
 #### Estrutura Obrigatória do Manual em PDF
 1. **Capa e Ficha Técnica:** Nome da marca, título ("Manual de Identidade Visual e Diretrizes Web"), versão e data.

@@ -3,9 +3,18 @@ package br.com.identidadevisual.pdf;
 import br.com.identidadevisual.exception.ManualGenerationException;
 import org.springframework.core.io.ClassPathResource;
 
+import javax.imageio.ImageIO;
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -90,6 +99,73 @@ final class EditorialTemplateSupport {
             out = out.replaceFirst("<svg", "<svg width=\"" + width + "\" height=\"" + height + "\"");
         }
         return out;
+    }
+
+    static String imgTag(String dataUri, String alt, String style) {
+        if (!ResolvedBrandAssets.isAllowedDataUri(dataUri)) {
+            return "";
+        }
+        return "<img src=\"%s\" alt=\"%s\" style=\"%s\"/>".formatted(dataUri, esc(alt), style);
+    }
+
+    static String renderSymbolWithGridOverlayDataUri(String symbolDataUri, String accentHex) {
+        if (!ResolvedBrandAssets.isAllowedDataUri(symbolDataUri)) {
+            return null;
+        }
+        try {
+            int commaIdx = symbolDataUri.indexOf(',');
+            if (commaIdx < 0) {
+                return symbolDataUri;
+            }
+            byte[] rawBytes = Base64.getDecoder().decode(symbolDataUri.substring(commaIdx + 1));
+            BufferedImage src = ImageIO.read(new ByteArrayInputStream(rawBytes));
+            if (src == null) {
+                return symbolDataUri;
+            }
+            int size = 320;
+            BufferedImage canvas = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D g = canvas.createGraphics();
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+            double scale = Math.min((double) size / src.getWidth(), (double) size / src.getHeight());
+            int drawW = (int) Math.round(src.getWidth() * scale);
+            int drawH = (int) Math.round(src.getHeight() * scale);
+            int drawX = (size - drawW) / 2;
+            int drawY = (size - drawH) / 2;
+            g.drawImage(src, drawX, drawY, drawW, drawH, null);
+
+            g.setColor(new Color(148, 163, 184, 150));
+            g.setStroke(new BasicStroke(1.2f));
+            for (int i = 0; i <= 8; i++) {
+                int pos = (int) Math.round(i * (size / 8.0));
+                g.drawLine(pos, 0, pos, size);
+                g.drawLine(0, pos, size, pos);
+            }
+
+            Color accent = decodeHexSafe(accentHex, new Color(56, 189, 248));
+            g.setColor(new Color(accent.getRed(), accent.getGreen(), accent.getBlue(), 210));
+            g.setStroke(new BasicStroke(2.0f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10.0f, new float[]{8.0f, 6.0f}, 0.0f));
+            g.drawLine(size / 2, 0, size / 2, size);
+            g.dispose();
+
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            ImageIO.write(canvas, "png", out);
+            return ResolvedBrandAssets.toDataUri(out.toByteArray(), "image/png");
+        } catch (Exception ex) {
+            return symbolDataUri;
+        }
+    }
+
+    private static Color decodeHexSafe(String hex, Color fallback) {
+        if (hex == null || hex.isBlank()) {
+            return fallback;
+        }
+        try {
+            return Color.decode(ColorMath.normalizeHex(hex, "#38BDF8"));
+        } catch (Exception ex) {
+            return fallback;
+        }
     }
 
     static <T> List<T> limit(List<T> items, int max) {

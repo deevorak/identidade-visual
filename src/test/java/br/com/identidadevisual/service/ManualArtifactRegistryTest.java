@@ -18,7 +18,7 @@ class ManualArtifactRegistryTest {
     @Test
     void shouldIsolateArtifactsByUserIdAndRejectPathTraversal() {
         AgentProperties props = new AgentProperties(
-                "identidade-visual", "gemini-3.8-flash", "skills", tempDir.toString(), 1024 * 1024, 120L
+                "identidade-visual", "gemini-helium", "skills", tempDir.toString(), 1024 * 1024, 180L
         );
         ManualArtifactRegistry registry = new ManualArtifactRegistry(props);
 

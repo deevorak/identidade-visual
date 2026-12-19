@@ -6,10 +6,20 @@ import br.com.identidadevisual.pdf.BrandManualSpec.MicrocopyRow;
 import br.com.identidadevisual.pdf.BrandManualSpec.RotaItem;
 import br.com.identidadevisual.pdf.BrandManualSpec.SecaoHomeItem;
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.cos.COSName;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDResources;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Test;
 
+import javax.imageio.ImageIO;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -242,5 +252,102 @@ class EditorialBrandManualGeneratorTest {
                 .doesNotContain("127.0.0.1")
                 .contains("fill=\"url(#grad)\"")
                 .contains("xlink:href=\"#grad\"");
+    }
+
+    @Test
+    void shouldGenerateExact16PageManualWithEmbeddedRasterBrandAssetsAndKeepExternalUrisBlocked() throws Exception {
+        String logoDarkUri = createDataUri(128, 128, new Color(0x06, 0x0D, 0x1A));
+        String logoLightUri = createDataUri(128, 128, new Color(0xF8, 0xFA, 0xFC));
+        String horizDarkUri = createDataUri(320, 96, new Color(0x0D, 0x16, 0x28));
+        String horizLightUri = createDataUri(320, 96, new Color(0xF1, 0xF5, 0xF9));
+        String iconUri = createDataUri(64, 64, new Color(0x38, 0xBD, 0xF8));
+        String visualUri = createDataUri(320, 180, new Color(0x0F, 0x76, 0x6E));
+        String bannerUri = createDataUri(320, 180, new Color(0x02, 0x84, 0xC7));
+        String socialUri = createDataUri(160, 200, new Color(0x13, 0x20, 0x38));
+
+        ResolvedBrandAssets assets = new ResolvedBrandAssets(
+                logoDarkUri,
+                logoLightUri,
+                horizDarkUri,
+                horizLightUri,
+                List.of(iconUri, iconUri, iconUri, iconUri, iconUri, iconUri),
+                visualUri,
+                bannerUri,
+                socialUri
+        );
+
+        BrandManualSpec spec = new BrandManualSpec(
+                "Rocha Tech",
+                null, "1.0", "Dezembro de 2026", null, null, null, null,
+                null, null, null, null, null, null,
+                "dark", "sans", 0, "Engenharia de Precisao", null, null, null,
+                null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null, null
+        );
+
+        byte[] pdfWithoutImages = generator.generateEditorial16PagesPdf(spec);
+        byte[] pdfWithImages = generator.generateEditorial16PagesPdf(spec, assets);
+
+        int imagesWithoutAssets = countEmbeddedImages(pdfWithoutImages);
+        int imagesWithAssets = countEmbeddedImages(pdfWithImages);
+        assertThat(imagesWithAssets).isGreaterThan(imagesWithoutAssets);
+        assertThat(imagesWithAssets).isGreaterThanOrEqualTo(10);
+
+        try (PDDocument doc = Loader.loadPDF(pdfWithImages)) {
+            assertThat(doc.getNumberOfPages()).isEqualTo(16);
+            PDRectangle box = doc.getPage(0).getMediaBox();
+            assertThat(box.getWidth()).isGreaterThan(box.getHeight());
+
+            PDFTextStripper stripper = new PDFTextStripper();
+            stripper.setStartPage(16);
+            stripper.setEndPage(16);
+            String page16Text = stripper.getText(doc);
+            assertThat(page16Text).contains("Ativos Raster Nano Banana 3");
+            assertThat(page16Text).contains("13 arquivo(s) PNG");
+        }
+
+        assertThat(ResolvedBrandAssets.isAllowedDataUri(logoDarkUri)).isTrue();
+        assertThat(ResolvedBrandAssets.isAllowedDataUri("http://169.254.169.254/metadata")).isFalse();
+        assertThat(ResolvedBrandAssets.isAllowedDataUri("https://evil.example/logo.png")).isFalse();
+        assertThat(ResolvedBrandAssets.isAllowedDataUri("file:///etc/passwd")).isFalse();
+        assertThat(ResolvedBrandAssets.isAllowedDataUri("data:image/svg+xml;base64,PHN2Zz4=")).isFalse();
+    }
+
+    private static int countEmbeddedImages(byte[] pdfBytes) throws Exception {
+        int count = 0;
+        try (PDDocument doc = Loader.loadPDF(pdfBytes)) {
+            for (PDPage page : doc.getPages()) {
+                PDResources res = page.getResources();
+                if (res == null) {
+                    continue;
+                }
+                for (COSName name : res.getXObjectNames()) {
+                    if (res.getXObject(name) instanceof PDImageXObject) {
+                        count++;
+                    }
+                }
+            }
+        }
+        return count;
+    }
+
+    private static String createDataUri(int w, int h, Color fill) throws Exception {
+        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        g.setColor(fill);
+        g.fillRect(0, 0, w, h);
+        g.setColor(Color.WHITE);
+        g.fillOval(w / 4, h / 4, Math.max(8, w / 2), Math.max(8, h / 2));
+        g.dispose();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", out);
+        return ResolvedBrandAssets.toDataUri(out.toByteArray(), "image/png");
     }
 }

@@ -2,12 +2,17 @@ package br.com.identidadevisual.evals;
 
 import br.com.identidadevisual.config.AdkConfig;
 import br.com.identidadevisual.config.AgentProperties;
+import br.com.identidadevisual.image.BrandImageGenerator;
+import br.com.identidadevisual.image.BrandImagePromptBuilder;
+import br.com.identidadevisual.image.GeneratedImage;
+import br.com.identidadevisual.image.ImageGenerationRequest;
 import br.com.identidadevisual.pdf.BrandArtifactsGenerator;
 import br.com.identidadevisual.pdf.BrandManualSpecValidator;
 import br.com.identidadevisual.pdf.EditorialBrandManualGenerator;
 import br.com.identidadevisual.pdf.PdfManualGenerator;
 import br.com.identidadevisual.service.ManualArtifactRegistry;
 import br.com.identidadevisual.service.ReferenceFileRegistry;
+import br.com.identidadevisual.tools.BrandImageTools;
 import br.com.identidadevisual.tools.ColorAndWcagTools;
 import br.com.identidadevisual.tools.PdfManualTools;
 import br.com.identidadevisual.tools.ReferenceFileTools;
@@ -137,6 +142,8 @@ class AgentTrajectoryEvalTest {
                 .contains("extrairPaletaDeImagem")
                 .contains("gerarPaletaHarmonica")
                 .contains("analisarCorEContrasteWcag")
+                .contains("gerarImagemMarca")
+                .contains("gerarKitVisualMarca")
                 .contains("validarEspecificacaoManual")
                 .contains("gerarManualEditorial16PaginasPdf")
                 .contains("renderizarPreviewPaginasPdf")
@@ -149,7 +156,7 @@ class AgentTrajectoryEvalTest {
             assertThat(is).isNotNull();
             scenarios = mapper.readValue(is, new TypeReference<>() {});
         }
-        assertThat(scenarios).hasSize(3);
+        assertThat(scenarios).hasSize(4);
 
         for (EvalScenario scenario : scenarios) {
             runAndAssertScenario(scenario);
@@ -161,7 +168,7 @@ class AgentTrajectoryEvalTest {
         String userId = "eval-user";
 
         AgentProperties properties = new AgentProperties(
-                appName, "gemini-3.8-flash", "skills", tempDir.toString(), 5 * 1024 * 1024, 60L
+                appName, "gemini-helium", "skills", tempDir.toString(), 5 * 1024 * 1024, 180L
         );
         InMemorySessionService sessionService = new InMemorySessionService();
         InMemoryArtifactService artifactService = new InMemoryArtifactService();
@@ -182,6 +189,27 @@ class AgentTrajectoryEvalTest {
                 new SimpleMeterRegistry()
         );
 
+        byte[] stubPng = createSampleLogoPng();
+        BrandImageGenerator stubImageGenerator = new BrandImageGenerator() {
+            @Override
+            public GeneratedImage generate(ImageGenerationRequest request) {
+                return new GeneratedImage(stubPng, "image/png", 48, 48, "gemini-nano-banana-3", "stub");
+            }
+
+            @Override
+            public boolean isEnabled() {
+                return true;
+            }
+
+            @Override
+            public String modelName() {
+                return "gemini-nano-banana-3";
+            }
+        };
+        BrandImageTools brandImageTools = new BrandImageTools(
+                stubImageGenerator, new BrandImagePromptBuilder(), manualArtifactRegistry
+        );
+
         SkillToolset skillToolset = new SkillToolset(new LocalSkillSource(Path.of("skills").toAbsolutePath().normalize()));
         ScriptedEvalLlm scriptedLlm = new ScriptedEvalLlm(buildScriptForScenario(scenario.id()));
 
@@ -198,6 +226,8 @@ class AgentTrajectoryEvalTest {
                         FunctionTool.create(referenceTools, "listarArquivosReferencia"),
                         FunctionTool.create(websiteTools, "extrairConteudoSite"),
                         FunctionTool.create(websiteTools, "compararSitesConcorrentes"),
+                        FunctionTool.create(brandImageTools, "gerarImagemMarca"),
+                        FunctionTool.create(brandImageTools, "gerarKitVisualMarca"),
                         FunctionTool.create(pdfTools, "validarEspecificacaoManual"),
                         FunctionTool.create(pdfTools, "gerarManualEditorial16PaginasPdf"),
                         FunctionTool.create(pdfTools, "renderizarPreviewPaginasPdf"),
@@ -258,6 +288,8 @@ class AgentTrajectoryEvalTest {
                         "listarArquivosReferencia",
                         "extrairConteudoSite",
                         "compararSitesConcorrentes",
+                        "gerarImagemMarca",
+                        "gerarKitVisualMarca",
                         "validarEspecificacaoManual",
                         "gerarManualEditorial16PaginasPdf",
                         "renderizarPreviewPaginasPdf",
@@ -331,6 +363,63 @@ class AgentTrajectoryEvalTest {
                                 "artifactNames", List.of("preview-manual-identidade-visual-brasa-grao-v1-0-p01.png")
                         )),
                         ScriptedStep.reply("Manual editorial manual-identidade-visual-brasa-grao-v1-0.pdf (16 paginas) e Brand Kit ZIP gerados e verificados no QA visual.")
+                );
+            }
+            case "cenario_kit_visual_nano_banana_e_manual" -> {
+                String specJson = """
+                        {
+                          "nomeMarca": "Rocha Tech",
+                          "versao": "1.0",
+                          "modoPadrao": "dark",
+                          "primaria": "#060D1A",
+                          "destaqueDark": "#38BDF8",
+                          "ativosVisuais": {
+                            "logoSimboloDark": "logo-simbolo-dark-rocha-tech.png",
+                            "logoSimboloLight": "logo-simbolo-light-rocha-tech.png",
+                            "logoHorizontalDark": "logo-horizontal-dark-rocha-tech.png",
+                            "logoHorizontalLight": "logo-horizontal-light-rocha-tech.png",
+                            "icones": [
+                              "icone-01-estrategia-rocha-tech.png",
+                              "icone-02-seguranca-rocha-tech.png",
+                              "icone-03-arquitetura-rocha-tech.png",
+                              "icone-04-agenda-rocha-tech.png",
+                              "icone-05-metricas-rocha-tech.png",
+                              "icone-06-conexao-rocha-tech.png"
+                            ],
+                            "direcaoVisual": "direcao-visual-rocha-tech.png",
+                            "bannerOg": "banner-og-rocha-tech.png"
+                          }
+                        }
+                        """;
+                Map<String, Object> kitArgs = new LinkedHashMap<>();
+                kitArgs.put("nomeMarca", "Rocha Tech");
+                kitArgs.put("bigIdea", "Engenharia de Precisao");
+                kitArgs.put("conceitoSimbolo", "Monograma geometrico minimalista");
+                kitArgs.put("conceitoWordmark", "Tipografia arquitetonica");
+                kitArgs.put("coresHex", "#060D1A, #38BDF8, #2DD4BF");
+                kitArgs.put("modoPadrao", "dark");
+                kitArgs.put("estiloIcones", "lineares 1.5px");
+                kitArgs.put("iconesLabelsCsv", "Estrategia, Seguranca, Arquitetura, Agenda, Metricas, Conexao");
+                kitArgs.put("direcaoVisualDescricao", "Ambiente tecnico limpo");
+                kitArgs.put("bannerOgDescricao", "Banner executivo dark");
+                kitArgs.put("socialPostDescricao", "Capa editorial 4:5");
+                kitArgs.put("referenciaArtifactName", "");
+                yield List.of(
+                        ScriptedStep.call("load_skill", Map.of("name", "identidade-visual")),
+                        ScriptedStep.call("gerarKitVisualMarca", kitArgs),
+                        ScriptedStep.call("load_artifacts", Map.of(
+                                "artifactNames", List.of("logo-simbolo-dark-rocha-tech.png", "banner-og-rocha-tech.png")
+                        )),
+                        ScriptedStep.call("validarEspecificacaoManual", Map.of("specJson", specJson)),
+                        ScriptedStep.call("gerarManualEditorial16PaginasPdf", Map.of("specJson", specJson)),
+                        ScriptedStep.call("renderizarPreviewPaginasPdf", Map.of(
+                                "artifactName", "manual-identidade-visual-rocha-tech-v1-0.pdf",
+                                "paginas", "1,5,11,15,16"
+                        )),
+                        ScriptedStep.call("load_artifacts", Map.of(
+                                "artifactNames", List.of("preview-manual-identidade-visual-rocha-tech-v1-0-p01.png")
+                        )),
+                        ScriptedStep.reply("Kit visual Nano Banana 3 e manual-identidade-visual-rocha-tech-v1-0.pdf gerados com sucesso.")
                 );
             }
             default -> throw new IllegalArgumentException("Cenario desconhecido: " + scenarioId);

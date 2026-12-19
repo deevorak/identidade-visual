@@ -19,7 +19,7 @@ public record AgentProperties(
             appName = "identidade-visual";
         }
         if (model == null || model.isBlank()) {
-            model = "gemini-3.8-flash";
+            model = "gemini-helium";
         }
         if (skillsPath == null || skillsPath.isBlank()) {
             skillsPath = "skills";
@@ -31,7 +31,7 @@ public record AgentProperties(
             maxFileSizeBytes = 15L * 1024 * 1024;
         }
         if (turnTimeoutSeconds <= 0) {
-            turnTimeoutSeconds = 120L;
+            turnTimeoutSeconds = 180L;
         }
     }
 }

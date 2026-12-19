@@ -31,16 +31,21 @@ public class EditorialBrandManualGenerator {
     }
 
     public byte[] generateEditorial16PagesPdf(BrandManualSpec rawSpec) {
+        return generateEditorial16PagesPdf(rawSpec, ResolvedBrandAssets.EMPTY);
+    }
+
+    public byte[] generateEditorial16PagesPdf(BrandManualSpec rawSpec, ResolvedBrandAssets rawAssets) {
         if (rawSpec == null) {
             throw new IllegalArgumentException("BrandManualSpec nao pode ser nulo.");
         }
         BrandManualSpec s = rawSpec.resolved();
-        String xhtml = buildDocument(s);
+        ResolvedBrandAssets assets = rawAssets != null ? rawAssets : ResolvedBrandAssets.EMPTY;
+        String xhtml = buildDocument(s, assets);
 
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             PdfRendererBuilder builder = new PdfRendererBuilder();
             builder.useFastMode();
-            builder.useUriResolver((baseUri, uri) -> null);
+            builder.useUriResolver((baseUri, uri) -> ResolvedBrandAssets.isAllowedDataUri(uri) ? uri : null);
             BundledFontsRegistrar.registerAll(builder);
             builder.useSVGDrawer(new BatikSVGDrawer());
             builder.withHtmlContent(xhtml, null);
@@ -59,7 +64,7 @@ public class EditorialBrandManualGenerator {
         }
     }
 
-    private String buildDocument(BrandManualSpec s) {
+    private String buildDocument(BrandManualSpec s, ResolvedBrandAssets assets) {
         boolean darkFirst = "dark".equalsIgnoreCase(s.modoPadrao());
         String displayFamily = "serif".equalsIgnoreCase(s.estiloDisplay())
                 ? "\"BrandDisplaySerif\", Georgia, serif"
@@ -93,10 +98,10 @@ public class EditorialBrandManualGenerator {
                 Map.entry("erroLight", s.erroLight())
         ));
 
-        String pages = identityPages.buildAll(s, accLightReadable, coverAccent, coverSecAccent, "#F8FAFC", "#CBD5E1")
-                + brandSystemPages.buildAll(s, accLightReadable)
-                + designSystemPages.buildAll(s, accLightReadable)
-                + applicationsPages.buildAll(s, accLightReadable);
+        String pages = identityPages.buildAll(s, assets, accLightReadable, coverAccent, coverSecAccent, "#F8FAFC", "#CBD5E1")
+                + brandSystemPages.buildAll(s, assets, accLightReadable)
+                + designSystemPages.buildAll(s, assets, accLightReadable)
+                + applicationsPages.buildAll(s, assets, accLightReadable);
 
         return EditorialTemplateSupport.renderTemplate(SHELL_TEMPLATE, Map.of(
                 "title", EditorialTemplateSupport.esc(s.nomeMarca()),

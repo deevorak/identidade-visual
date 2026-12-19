@@ -21,7 +21,7 @@ class ReferenceFileServiceTest {
 
     @BeforeEach
     void setUp() {
-        AgentProperties props = new AgentProperties("identidade-visual", "gemini-3.8-flash", "skills", "target/test-manuals", 1024 * 1024, 120L);
+        AgentProperties props = new AgentProperties("identidade-visual", "gemini-helium", "skills", "target/test-manuals", 1024 * 1024, 180L);
         service = new ReferenceFileService(props, new InMemoryArtifactService(), new ReferenceFileRegistry());
     }
 

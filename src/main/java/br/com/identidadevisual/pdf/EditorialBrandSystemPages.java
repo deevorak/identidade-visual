@@ -5,6 +5,8 @@ import java.util.Locale;
 import static br.com.identidadevisual.pdf.EditorialTemplateSupport.chromeEnd;
 import static br.com.identidadevisual.pdf.EditorialTemplateSupport.chromeStart;
 import static br.com.identidadevisual.pdf.EditorialTemplateSupport.esc;
+import static br.com.identidadevisual.pdf.EditorialTemplateSupport.imgTag;
+import static br.com.identidadevisual.pdf.EditorialTemplateSupport.renderSymbolWithGridOverlayDataUri;
 import static br.com.identidadevisual.pdf.EditorialTemplateSupport.scaleSvg;
 
 /**
@@ -19,21 +21,37 @@ final class EditorialBrandSystemPages {
         this.artifactsGenerator = artifactsGenerator;
     }
 
-    String buildAll(BrandManualSpec s, String acc) {
-        return buildPage05(s)
-                + buildPage06(s, acc)
-                + buildPage07(s, acc)
+    String buildAll(BrandManualSpec s, ResolvedBrandAssets assets, String acc) {
+        return buildPage05(s, assets)
+                + buildPage06(s, assets, acc)
+                + buildPage07(s, assets, acc)
                 + buildPage08(s);
     }
 
-    private String buildPage05(BrandManualSpec s) {
-        String monoSmallCentered = scaleSvg(artifactsGenerator.generateMonogramSvg(s, true), 34, 34);
+    private String buildPage05(BrandManualSpec s, ResolvedBrandAssets assets) {
+        String monoConcept = ResolvedBrandAssets.isPresent(assets.logoSimboloDarkUri())
+                ? imgTag(assets.logoSimboloDarkUri(), s.nomeMarca(), "width:14mm; height:14mm;")
+                : scaleSvg(artifactsGenerator.generateMonogramSvg(s, true), 50, 50);
+        String monoSmallCentered = ResolvedBrandAssets.isPresent(assets.logoSimboloDarkUri())
+                ? imgTag(assets.logoSimboloDarkUri(), s.nomeMarca(), "width:10mm; height:10mm;")
+                : scaleSvg(artifactsGenerator.generateMonogramSvg(s, true), 34, 34);
         String vertName = String.join(" ", s.wordmarkLinhas()).toUpperCase(Locale.ROOT);
-        String monoLight = scaleSvg(artifactsGenerator.generateMonogramSvg(s, false), 50, 50);
-        String monoSmall = scaleSvg(artifactsGenerator.generateMonogramSvg(s, true), 26, 26);
+        String monoDark50 = ResolvedBrandAssets.isPresent(assets.logoSimboloDarkUri())
+                ? imgTag(assets.logoSimboloDarkUri(), s.nomeMarca(), "width:13mm; height:13mm;")
+                : scaleSvg(artifactsGenerator.generateMonogramSvg(s, true), 50, 50);
+        String monoLight = ResolvedBrandAssets.isPresent(assets.logoSimboloLightUri())
+                ? imgTag(assets.logoSimboloLightUri(), s.nomeMarca(), "width:13mm; height:13mm;")
+                : scaleSvg(artifactsGenerator.generateMonogramSvg(s, false), 50, 50);
+        String monoSmall = ResolvedBrandAssets.isPresent(assets.logoSimboloDarkUri())
+                ? imgTag(assets.logoSimboloDarkUri(), s.nomeMarca(), "width:7mm; height:7mm;")
+                : scaleSvg(artifactsGenerator.generateMonogramSvg(s, true), 26, 26);
 
-        String hDark = scaleSvg(artifactsGenerator.generateHorizontalLogoSvg(s, true, null), 240, 44);
-        String hLight = scaleSvg(artifactsGenerator.generateHorizontalLogoSvg(s, false, null), 240, 44);
+        String hDark = ResolvedBrandAssets.isPresent(assets.logoHorizontalDarkUri())
+                ? imgTag(assets.logoHorizontalDarkUri(), s.nomeMarca() + " horizontal dark", "max-width:64mm; max-height:13mm; width:auto; height:auto;")
+                : scaleSvg(artifactsGenerator.generateHorizontalLogoSvg(s, true, null), 240, 44);
+        String hLight = ResolvedBrandAssets.isPresent(assets.logoHorizontalLightUri())
+                ? imgTag(assets.logoHorizontalLightUri(), s.nomeMarca() + " horizontal light", "max-width:64mm; max-height:13mm; width:auto; height:auto;")
+                : scaleSvg(artifactsGenerator.generateHorizontalLogoSvg(s, false, null), 240, 44);
         String hMonoPos = scaleSvg(artifactsGenerator.generateHorizontalLogoSvg(s, false, s.textoLight()), 200, 36);
         String hMonoNeg = scaleSvg(artifactsGenerator.generateHorizontalLogoSvg(s, true, "#FFFFFF"), 200, 36);
 
@@ -104,28 +122,49 @@ final class EditorialBrandSystemPages {
                     </tr>
                 </table>
                 """.formatted(
-                scaleSvg(artifactsGenerator.generateMonogramSvg(s, true), 50, 50), esc(s.monogramaLetras()), esc(s.conceitoSimbolo()), esc(s.conceitoWordmark()),
+                monoConcept, esc(s.monogramaLetras()), esc(s.conceitoSimbolo()), esc(s.conceitoWordmark()),
                 hDark, s.mutedDark(),
                 hLight, s.mutedLight(),
                 monoSmallCentered, s.textoDark(), esc(vertName), s.destaqueDark(), esc(s.wordmarkDescritor()),
-                scaleSvg(artifactsGenerator.generateMonogramSvg(s, true), 50, 50), monoLight, monoSmall, s.mutedLight(),
+                monoDark50, monoLight, monoSmall, s.mutedLight(),
                 hMonoPos, s.bgCanvasDark(), hMonoNeg
         )
                 + chromeEnd(s, 5);
     }
 
-    private String buildPage06(BrandManualSpec s, String acc) {
-        StringBuilder gridLines = new StringBuilder();
-        for (int i = 0; i <= 8; i++) {
-            int pos = i * 20;
-            gridLines.append("<line x1=\"").append(pos).append("\" y1=\"0\" x2=\"").append(pos).append("\" y2=\"160\" stroke=\"#94A3B8\" stroke-width=\"0.6\" stroke-opacity=\"0.55\"/>");
-            gridLines.append("<line x1=\"0\" y1=\"").append(pos).append("\" x2=\"160\" y2=\"").append(pos).append("\" stroke=\"#94A3B8\" stroke-width=\"0.6\" stroke-opacity=\"0.55\"/>");
+    private String buildPage06(BrandManualSpec s, ResolvedBrandAssets assets, String acc) {
+        String gridVisual;
+        if (ResolvedBrandAssets.isPresent(assets.logoSimboloDarkUri())) {
+            String overlaidUri = renderSymbolWithGridOverlayDataUri(assets.logoSimboloDarkUri(), acc);
+            gridVisual = imgTag(overlaidUri, s.nomeMarca() + " malha 8x8", "width:39mm; height:39mm;");
+        } else {
+            StringBuilder gridLines = new StringBuilder();
+            for (int i = 0; i <= 8; i++) {
+                int pos = i * 20;
+                gridLines.append("<line x1=\"").append(pos).append("\" y1=\"0\" x2=\"").append(pos).append("\" y2=\"160\" stroke=\"#94A3B8\" stroke-width=\"0.6\" stroke-opacity=\"0.55\"/>");
+                gridLines.append("<line x1=\"0\" y1=\"").append(pos).append("\" x2=\"160\" y2=\"").append(pos).append("\" stroke=\"#94A3B8\" stroke-width=\"0.6\" stroke-opacity=\"0.55\"/>");
+            }
+            String monoGrid = scaleSvg(artifactsGenerator.generateMonogramSvg(s, true), 160, 160);
+            gridVisual = """
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="146" height="146">
+                        %s
+                        %s
+                        <line x1="80" y1="0" x2="80" y2="160" stroke="%s" stroke-width="1" stroke-dasharray="4 3"/>
+                    </svg>
+                    """.formatted(monoGrid, gridLines.toString(), acc);
         }
-        String monoGrid = scaleSvg(artifactsGenerator.generateMonogramSvg(s, true), 160, 160);
-        String hRespiro = scaleSvg(artifactsGenerator.generateHorizontalLogoSvg(s, true, null), 205, 38);
-        String hScale1 = scaleSvg(artifactsGenerator.generateHorizontalLogoSvg(s, false, null), 144, 27);
-        String mScale2 = scaleSvg(artifactsGenerator.generateMonogramSvg(s, true), 26, 26);
-        String mScale3 = scaleSvg(artifactsGenerator.generateMonogramSvg(s, true), 15, 15);
+        String hRespiro = ResolvedBrandAssets.isPresent(assets.logoHorizontalDarkUri())
+                ? imgTag(assets.logoHorizontalDarkUri(), s.nomeMarca() + " respiro", "max-width:58mm; max-height:11mm; width:auto; height:auto;")
+                : scaleSvg(artifactsGenerator.generateHorizontalLogoSvg(s, true, null), 205, 38);
+        String hScale1 = ResolvedBrandAssets.isPresent(assets.logoHorizontalLightUri())
+                ? imgTag(assets.logoHorizontalLightUri(), s.nomeMarca() + " reducao", "max-width:38mm; max-height:8mm; width:auto; height:auto;")
+                : scaleSvg(artifactsGenerator.generateHorizontalLogoSvg(s, false, null), 144, 27);
+        String mScale2 = ResolvedBrandAssets.isPresent(assets.logoSimboloDarkUri())
+                ? imgTag(assets.logoSimboloDarkUri(), s.nomeMarca() + " 26px", "width:7mm; height:7mm;")
+                : scaleSvg(artifactsGenerator.generateMonogramSvg(s, true), 26, 26);
+        String mScale3 = ResolvedBrandAssets.isPresent(assets.logoSimboloDarkUri())
+                ? imgTag(assets.logoSimboloDarkUri(), s.nomeMarca() + " 16px", "width:4.5mm; height:4.5mm;")
+                : scaleSvg(artifactsGenerator.generateMonogramSvg(s, true), 15, 15);
 
         return chromeStart(s, "04 · Normas Técnicas",
                 "Malha Construtiva, Área de Respiro e Redução Mínima",
@@ -137,13 +176,7 @@ final class EditorialBrandSystemPages {
                             <div class="card">
                                 <div class="card-title">MALHA CONSTRUTIVA MODULAR (8x × 8x)</div>
                                 <div style="text-align:center; background-color:%s; padding:3mm; border:0.5pt solid #CBD5E1; margin-bottom:2mm;">
-                                    <table style="margin:0 auto; border-collapse:collapse;"><tr><td>
-                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="146" height="146">
-                                        %s
-                                        %s
-                                        <line x1="80" y1="0" x2="80" y2="160" stroke="%s" stroke-width="1" stroke-dasharray="4 3"/>
-                                    </svg>
-                                    </td></tr></table>
+                                    <table style="margin:0 auto; border-collapse:collapse;"><tr><td>%s</td></tr></table>
                                 </div>
                                 <p class="tight" style="font-size:7.4pt; color:%s;">
                                     <strong>Unidade base 1x:</strong> 1/8 da largura do módulo. Raio padrão: %dpx.
@@ -180,7 +213,7 @@ final class EditorialBrandSystemPages {
                     </tr>
                 </table>
                 """.formatted(
-                s.bgSurfaceLight(), monoGrid, gridLines.toString(), acc,
+                s.bgSurfaceLight(), gridVisual,
                 s.mutedLight(), s.raioBordaPx(), esc(s.regraTerceirosOuCredencial()),
                 s.bgCanvasDark(), s.destaqueDark(), hRespiro, s.mutedLight(),
                 hScale1, mScale2, mScale3
@@ -188,10 +221,16 @@ final class EditorialBrandSystemPages {
                 + chromeEnd(s, 6);
     }
 
-    private String buildPage07(BrandManualSpec s, String acc) {
-        String hDark = scaleSvg(artifactsGenerator.generateHorizontalLogoSvg(s, true, null), 156, 29);
-        String hLight = scaleSvg(artifactsGenerator.generateHorizontalLogoSvg(s, false, null), 156, 29);
-        String hDistorted = scaleSvg(artifactsGenerator.generateHorizontalLogoSvg(s, false, null), 192, 16);
+    private String buildPage07(BrandManualSpec s, ResolvedBrandAssets assets, String acc) {
+        String hDark = ResolvedBrandAssets.isPresent(assets.logoHorizontalDarkUri())
+                ? imgTag(assets.logoHorizontalDarkUri(), s.nomeMarca() + " dark", "max-width:44mm; max-height:9mm; width:auto; height:auto;")
+                : scaleSvg(artifactsGenerator.generateHorizontalLogoSvg(s, true, null), 156, 29);
+        String hLight = ResolvedBrandAssets.isPresent(assets.logoHorizontalLightUri())
+                ? imgTag(assets.logoHorizontalLightUri(), s.nomeMarca() + " light", "max-width:44mm; max-height:9mm; width:auto; height:auto;")
+                : scaleSvg(artifactsGenerator.generateHorizontalLogoSvg(s, false, null), 156, 29);
+        String hDistorted = ResolvedBrandAssets.isPresent(assets.logoHorizontalLightUri())
+                ? imgTag(assets.logoHorizontalLightUri(), "logo distorcido", "width:54mm; height:4.5mm;")
+                : scaleSvg(artifactsGenerator.generateHorizontalLogoSvg(s, false, null), 192, 16);
         String hBadColor = scaleSvg(artifactsGenerator.generateHorizontalLogoSvg(s, true, "#FFD700"), 148, 28);
         String hShadow = scaleSvg(artifactsGenerator.generateHorizontalLogoSvg(s, false, "#94A3B8"), 148, 28);
         String hLowContrast = scaleSvg(artifactsGenerator.generateHorizontalLogoSvg(s, false, "#475569"), 148, 28);

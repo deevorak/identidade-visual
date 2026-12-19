@@ -2,17 +2,20 @@ package br.com.identidadevisual.tools;
 
 import br.com.identidadevisual.pdf.BrandArtifactsGenerator;
 import br.com.identidadevisual.pdf.BrandManualSpec;
+import br.com.identidadevisual.pdf.BrandManualSpec.BrandVisualAssets;
 import br.com.identidadevisual.pdf.BrandManualSpecValidator;
 import br.com.identidadevisual.pdf.BrandManualSpecValidator.ValidationReport;
 import br.com.identidadevisual.pdf.EditorialBrandManualGenerator;
 import br.com.identidadevisual.pdf.PdfManualGenerator;
 import br.com.identidadevisual.pdf.PdfManualGenerator.ManualPdfInput;
+import br.com.identidadevisual.pdf.ResolvedBrandAssets;
 import br.com.identidadevisual.service.ManualArtifactRegistry;
 import br.com.identidadevisual.service.ManualArtifactRegistry.GeneratedManualMetadata;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.adk.tools.Annotations.Schema;
 import com.google.adk.tools.ToolContext;
+import com.google.genai.types.Blob;
 import com.google.genai.types.Part;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
@@ -135,7 +138,7 @@ public class PdfManualTools {
             description = "Gera o Manual de Identidade Visual editorial completo de 16 paginas em A4 Paisagem, junto com design-tokens.css, W3C design-tokens.tokens.json, DESIGN.md e variacoes SVG de monograma e logo horizontal (dark/light/mono)."
     )
     public Map<String, Object> gerarManualEditorial16PaginasPdf(
-            @Schema(name = "specJson", description = "JSON estruturado contendo os dados da marca (nomeMarca, titular, posicionamento, tagline, dominio, email, telefone, instagram, modoPadrao ['dark'|'light'], estiloDisplay ['sans'|'serif'], raioBordaPx, bigIdea, pilaresEsteticos, diferenciacao, missao, visao, propostaValor, valores, personaPerfil, personaBadges, personaDores, personaDesejos, arquetipo, adjetivos, regrasVoz, microcopy, monogramaLetras, monogramaSvgInline, wordmarkLinhas, wordmarkDescritor, primaria, secundaria, destaqueLight, destaqueDark, accentSecundarioLight, accentSecundarioDark, bgCanvasLight, bgSurfaceLight, bgCanvasDark, bgSurfaceDark, bgCardDark, textoLight, textoDark, mutedLight, mutedDark, fonteDisplay, fonteCorpo, escalaTipografica, navLinks, heroH1, heroSubtitulo, ctaPrimario, ctaSecundario, provasHero, anatomiaHero, rotasSite, secoesHome, ogHeadline, instagramHandle, slide1Titulo, slide2Titulo, slide3Titulo).")
+            @Schema(name = "specJson", description = "JSON estruturado contendo os dados da marca (nomeMarca, titular, posicionamento, tagline, dominio, email, telefone, instagram, modoPadrao ['dark'|'light'], estiloDisplay ['sans'|'serif'], raioBordaPx, bigIdea, pilaresEsteticos, diferenciacao, missao, visao, propostaValor, valores, personaPerfil, personaBadges, personaDores, personaDesejos, arquetipo, adjetivos, regrasVoz, microcopy, monogramaLetras, monogramaSvgInline, wordmarkLinhas, wordmarkDescritor, primaria, secundaria, destaqueLight, destaqueDark, accentSecundarioLight, accentSecundarioDark, bgCanvasLight, bgSurfaceLight, bgCanvasDark, bgSurfaceDark, bgCardDark, textoLight, textoDark, mutedLight, mutedDark, fonteDisplay, fonteCorpo, escalaTipografica, navLinks, heroH1, heroSubtitulo, ctaPrimario, ctaSecundario, provasHero, anatomiaHero, rotasSite, secoesHome, ogHeadline, instagramHandle, slide1Titulo, slide2Titulo, slide3Titulo, ativosVisuais).")
             String specJson,
             ToolContext toolContext
     ) {
@@ -150,8 +153,9 @@ public class PdfManualTools {
         }
 
         ValidationReport validationReport = specValidator.validate(spec);
+        ResolvedBrandAssets resolvedAssets = resolveVisualAssets(toolContext, spec.ativosVisuais());
         Timer.Sample sample = Timer.start(meterRegistry);
-        byte[] pdfBytes = editorialGenerator.generateEditorial16PagesPdf(spec);
+        byte[] pdfBytes = editorialGenerator.generateEditorial16PagesPdf(spec, resolvedAssets);
         sample.stop(Timer.builder("identidade.pdf.generation.duration")
                 .tag("mode", "editorial_16p")
                 .register(meterRegistry));
@@ -207,6 +211,7 @@ public class PdfManualTools {
         result.put("downloadUrl", pdfMeta.downloadUrl());
         result.put("bundleDownloadUrl", ManualArtifactRegistry.buildBundleDownloadUrl(
                 toolContext.sessionId(), toolContext.userId()));
+        result.put("ativosVisuaisEmbutidos", resolvedAssets.countResolvedAssets());
         result.put("validacaoPreRenderizacao", validationReport.toMap());
         result.put("artefatosComplementares", List.of(
                 artifactSummary(cssMeta),
@@ -351,6 +356,71 @@ public class PdfManualTools {
         result.put("downloadUrl", metadata.downloadUrl());
         result.put("mensagem", "Manual de Identidade Visual em PDF gerado com sucesso e disponivel para download.");
         return result;
+    }
+
+    private ResolvedBrandAssets resolveVisualAssets(ToolContext toolContext, BrandVisualAssets visualAssets) {
+        if (visualAssets == null || toolContext == null) {
+            return ResolvedBrandAssets.EMPTY;
+        }
+        String logoSymDark = resolveAssetDataUri(toolContext, visualAssets.logoSimboloDark());
+        String logoSymLight = resolveAssetDataUri(toolContext, visualAssets.logoSimboloLight());
+        String logoHorizDark = resolveAssetDataUri(toolContext, visualAssets.logoHorizontalDark());
+        String logoHorizLight = resolveAssetDataUri(toolContext, visualAssets.logoHorizontalLight());
+        List<String> iconUris = new ArrayList<>();
+        if (visualAssets.icones() != null) {
+            for (String iconArtifact : visualAssets.icones()) {
+                iconUris.add(resolveAssetDataUri(toolContext, iconArtifact));
+            }
+        }
+        String direcaoVisual = resolveAssetDataUri(toolContext, visualAssets.direcaoVisual());
+        String bannerOg = resolveAssetDataUri(toolContext, visualAssets.bannerOg());
+        String socialPost = resolveAssetDataUri(toolContext, visualAssets.socialPost());
+        return new ResolvedBrandAssets(
+                logoSymDark, logoSymLight, logoHorizDark, logoHorizLight,
+                iconUris, direcaoVisual, bannerOg, socialPost
+        );
+    }
+
+    private String resolveAssetDataUri(ToolContext toolContext, String artifactName) {
+        if (artifactName == null || artifactName.isBlank()) {
+            return null;
+        }
+        String trimmed = artifactName.trim();
+        Optional<GeneratedManualMetadata> registered = manualArtifactRegistry.find(
+                toolContext.userId(), toolContext.sessionId(), trimmed);
+        if (registered.isPresent() && Files.exists(registered.get().filePath())) {
+            try {
+                byte[] bytes = Files.readAllBytes(registered.get().filePath());
+                return ResolvedBrandAssets.toDataUri(bytes, inferImageMimeType(trimmed));
+            } catch (Exception ignored) {
+            }
+        }
+        try {
+            var loadMono = toolContext.loadArtifact(trimmed);
+            if (loadMono != null) {
+                Part part = loadMono.blockingGet();
+                if (part != null && part.inlineData().isPresent()) {
+                    Blob blob = part.inlineData().get();
+                    if (blob.data().isPresent() && blob.data().get().length > 0) {
+                        String mime = blob.mimeType().filter(s -> !s.isBlank()).orElse(inferImageMimeType(trimmed));
+                        return ResolvedBrandAssets.toDataUri(blob.data().get(), mime);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    private static String inferImageMimeType(String filename) {
+        String lower = filename == null ? "" : filename.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
+            return "image/jpeg";
+        }
+        if (lower.endsWith(".webp")) {
+            return "image/webp";
+        }
+        return "image/png";
     }
 
     private GeneratedManualMetadata persistArtifact(

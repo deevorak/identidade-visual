@@ -8,6 +8,7 @@ import java.util.Locale;
 import static br.com.identidadevisual.pdf.EditorialTemplateSupport.chromeEnd;
 import static br.com.identidadevisual.pdf.EditorialTemplateSupport.chromeStart;
 import static br.com.identidadevisual.pdf.EditorialTemplateSupport.esc;
+import static br.com.identidadevisual.pdf.EditorialTemplateSupport.imgTag;
 import static br.com.identidadevisual.pdf.EditorialTemplateSupport.limit;
 import static br.com.identidadevisual.pdf.EditorialTemplateSupport.scaleSvg;
 
@@ -22,11 +23,11 @@ final class EditorialApplicationsPages {
         this.artifactsGenerator = artifactsGenerator;
     }
 
-    String buildAll(BrandManualSpec s, String acc) {
+    String buildAll(BrandManualSpec s, ResolvedBrandAssets assets, String acc) {
         return buildPage13(s)
                 + buildPage14(s)
-                + buildPage15(s, acc)
-                + buildPage16(s);
+                + buildPage15(s, assets, acc)
+                + buildPage16(s, assets);
     }
 
     private String buildPage13(BrandManualSpec s) {
@@ -196,10 +197,73 @@ final class EditorialApplicationsPages {
                 + chromeEnd(s, 14);
     }
 
-    private String buildPage15(BrandManualSpec s, String acc) {
-        String mono = scaleSvg(artifactsGenerator.generateMonogramSvg(s, true), 38, 38);
-        String monoSm = scaleSvg(artifactsGenerator.generateMonogramSvg(s, true), 22, 22);
+    private String buildPage15(BrandManualSpec s, ResolvedBrandAssets assets, String acc) {
+        String mono = ResolvedBrandAssets.isPresent(assets.logoSimboloDarkUri())
+                ? imgTag(assets.logoSimboloDarkUri(), s.nomeMarca(), "width:10.5mm; height:10.5mm;")
+                : scaleSvg(artifactsGenerator.generateMonogramSvg(s, true), 38, 38);
+        String monoSm = ResolvedBrandAssets.isPresent(assets.logoSimboloDarkUri())
+                ? imgTag(assets.logoSimboloDarkUri(), s.nomeMarca(), "width:6mm; height:6mm;")
+                : scaleSvg(artifactsGenerator.generateMonogramSvg(s, true), 22, 22);
         String ctaDarkTxt = ColorMath.isLight(s.destaqueDark()) ? s.bgCanvasDark() : "#FFFFFF";
+
+        String ogBlock;
+        if (ResolvedBrandAssets.isPresent(assets.bannerOgUri())) {
+            ogBlock = """
+                    <div style="background-color:%s; border-top:2pt solid %s; padding:2.5mm; color:%s;">
+                        %s
+                        <div style="margin-top:1.5mm;">
+                            <span class="display" style="font-size:7.6pt; font-weight:bold;">%s</span>
+                            <span class="mono" style="font-size:6.2pt; color:%s; float:right;">%s</span>
+                        </div>
+                    </div>
+                    """.formatted(
+                    s.bgCanvasDark(), s.destaqueDark(), s.textoDark(),
+                    imgTag(assets.bannerOgUri(), "Banner OpenGraph " + s.nomeMarca(), "width:100%%; max-height:31mm; height:auto; border:0.4pt solid #334155;"),
+                    esc(s.ogHeadline()), s.mutedDark(), esc(s.dominio())
+            );
+        } else {
+            ogBlock = """
+                    <div style="background-color:%s; border-top:2pt solid %s; padding:4mm; color:%s;">
+                        <table style="width:100%%; border-collapse:collapse;"><tr>
+                            <td style="width:20%%; vertical-align:middle;">%s</td>
+                            <td style="width:80%%; text-align:right; vertical-align:middle;">
+                                <div class="display" style="font-size:8.6pt; font-weight:bold;">%s</div>
+                                <div style="font-size:6.8pt; color:%s; margin-top:1mm;">%s</div>
+                                <div class="mono" style="font-size:6.5pt; color:%s; margin-top:1.5mm;">%s</div>
+                            </td>
+                        </tr></table>
+                    </div>
+                    """.formatted(
+                    s.bgCanvasDark(), s.destaqueDark(), s.textoDark(),
+                    mono, esc(s.ogHeadline()), s.destaqueDark(), esc(s.ogSubtitulo()), s.mutedDark(), esc(s.dominio())
+            );
+        }
+
+        String slide1Block;
+        if (ResolvedBrandAssets.isPresent(assets.socialPostUri())) {
+            slide1Block = """
+                    <div style="background-color:%s; color:%s; border-top:2pt solid %s; padding:2.5mm; height:52mm; text-align:center;">
+                        %s
+                        <div style="font-size:5.8pt; color:%s; margin-top:1mm;">Slide 01 · %s</div>
+                    </div>
+                    """.formatted(
+                    s.bgCanvasDark(), s.textoDark(), s.destaqueDark(),
+                    imgTag(assets.socialPostUri(), "Post social " + s.nomeMarca(), "max-width:100%%; max-height:43mm; width:auto; height:auto;"),
+                    s.mutedDark(), esc(s.slide1Eyebrow())
+            );
+        } else {
+            slide1Block = """
+                    <div style="background-color:%s; color:%s; border-top:2pt solid %s; padding:3.5mm; height:52mm;">
+                        <div style="font-size:6pt; font-weight:bold; color:%s; letter-spacing:0.6pt;">%s</div>
+                        <div class="display" style="font-size:10pt; font-weight:bold; margin:2.5mm 0 2mm 0; line-height:1.2;">%s</div>
+                        <div style="font-size:6.8pt; color:%s; margin-bottom:6mm;">%s</div>
+                        <div>%s <span style="font-size:6.4pt; color:%s; float:right;">Deslize</span></div>
+                    </div>
+                    """.formatted(
+                    s.bgCanvasDark(), s.textoDark(), s.destaqueDark(),
+                    s.destaqueDark(), esc(s.slide1Eyebrow()), esc(s.slide1Titulo()), s.mutedDark(), esc(s.slide1Subtitulo()), monoSm, s.destaqueDark()
+            );
+        }
 
         StringBuilder socialRules = new StringBuilder("<ul class=\"clean\" style=\"font-size:7.1pt;\">");
         for (String r : limit(s.regrasSociais(), 5)) {
@@ -216,16 +280,7 @@ final class EditorialApplicationsPages {
                         <td class="col" style="width:48%%;">
                             <div class="card">
                                 <div class="card-title">01 · OPENGRAPH (1200×630) &amp; LINKEDIN</div>
-                                <div style="background-color:%s; border-top:2pt solid %s; padding:4mm; color:%s;">
-                                    <table style="width:100%%; border-collapse:collapse;"><tr>
-                                        <td style="width:20%%; vertical-align:middle;">%s</td>
-                                        <td style="width:80%%; text-align:right; vertical-align:middle;">
-                                            <div class="display" style="font-size:8.6pt; font-weight:bold;">%s</div>
-                                            <div style="font-size:6.8pt; color:%s; margin-top:1mm;">%s</div>
-                                            <div class="mono" style="font-size:6.5pt; color:%s; margin-top:1.5mm;">%s</div>
-                                        </td>
-                                    </tr></table>
-                                </div>
+                                %s
                             </div>
                             <div class="card">
                                 <div class="card-title">02 · ASSINATURA DE E-MAIL HTML (520px)</div>
@@ -249,14 +304,7 @@ final class EditorialApplicationsPages {
                                 <div class="card-title">03 · INSTAGRAM %s (1080×1350 · 4:5)</div>
                                 <table class="grid-tight" style="margin-bottom:2mm;">
                                     <tr>
-                                        <td class="col" style="width:50%%;">
-                                            <div style="background-color:%s; color:%s; border-top:2pt solid %s; padding:3.5mm; height:52mm;">
-                                                <div style="font-size:6pt; font-weight:bold; color:%s; letter-spacing:0.6pt;">%s</div>
-                                                <div class="display" style="font-size:10pt; font-weight:bold; margin:2.5mm 0 2mm 0; line-height:1.2;">%s</div>
-                                                <div style="font-size:6.8pt; color:%s; margin-bottom:6mm;">%s</div>
-                                                <div>%s <span style="font-size:6.4pt; color:%s; float:right;">Deslize</span></div>
-                                            </div>
-                                        </td>
+                                        <td class="col" style="width:50%%;">%s</td>
                                         <td class="col" style="width:50%%;">
                                             <div style="background-color:%s; border:0.6pt solid #CBD5E1; border-top:2pt solid %s; padding:3.5mm; height:52mm;">
                                                 <div style="font-size:6pt; font-weight:bold; color:%s;">01 / VISÃO ESTRUTURAL</div>
@@ -294,12 +342,12 @@ final class EditorialApplicationsPages {
                     </tr>
                 </table>
                 """.formatted(
-                s.bgCanvasDark(), s.destaqueDark(), s.textoDark(), mono, esc(s.ogHeadline()), s.destaqueDark(), esc(s.ogSubtitulo()), s.mutedDark(), esc(s.dominio()),
+                ogBlock,
                 s.bgCanvasDark(), s.textoDark(), s.destaqueDark(), mono, esc(s.titular()), s.destaqueDark(), esc(s.posicionamento()),
                 s.mutedDark(), esc(s.telefone()), esc(s.email()), s.accentSecundarioDark(), esc(s.dominio()), esc(s.instagramHandle()),
                 s.destaqueDark(), ctaDarkTxt, esc(s.ctaPrimario()), s.mutedDark(), esc(s.rodapeEmail()),
                 esc(s.instagramHandle().toUpperCase(Locale.ROOT)),
-                s.bgCanvasDark(), s.textoDark(), s.destaqueDark(), s.destaqueDark(), esc(s.slide1Eyebrow()), esc(s.slide1Titulo()), s.mutedDark(), esc(s.slide1Subtitulo()), monoSm, s.destaqueDark(),
+                slide1Block,
                 s.bgCanvasLight(), s.accentSecundarioLight(), acc, esc(s.slide2Titulo()), s.mutedLight(), esc(s.slide2Texto()), s.primaria(), s.destaqueLight(), s.accentSecundarioLight(),
                 s.bgCanvasDark(), s.textoDark(), s.accentSecundarioDark(), monoSm, esc(s.slide3Titulo()), s.destaqueDark(), ctaDarkTxt, esc(s.slide3Cta()), s.accentSecundarioDark(), esc(s.dominio()),
                 socialRules.toString()
@@ -307,7 +355,7 @@ final class EditorialApplicationsPages {
                 + chromeEnd(s, 15);
     }
 
-    private String buildPage16(BrandManualSpec s) {
+    private String buildPage16(BrandManualSpec s, ResolvedBrandAssets assets) {
         StringBuilder homeFlow = new StringBuilder();
         for (SecaoHomeItem sec : limit(s.secoesHome(), 8)) {
             boolean dark = Boolean.TRUE.equals(sec.escuro());
@@ -322,7 +370,13 @@ final class EditorialApplicationsPages {
                     """.formatted(bg, dark ? "#263449" : "#CBD5E1", fg, esc(sec.titulo()), subFg, esc(sec.descricao())));
         }
 
-        String mono = scaleSvg(artifactsGenerator.generateMonogramSvg(s, true), 28, 28);
+        String mono = ResolvedBrandAssets.isPresent(assets.logoSimboloDarkUri())
+                ? imgTag(assets.logoSimboloDarkUri(), s.nomeMarca(), "width:8mm; height:8mm;")
+                : scaleSvg(artifactsGenerator.generateMonogramSvg(s, true), 28, 28);
+        String rasterChecklistItem = assets.hasAnyRasterAsset()
+                ? "<p class=\"tight\" style=\"font-size:7.4pt;\"><span class=\"badge badge-ok\">OK</span> <strong>Ativos Raster Nano Banana 3 (.png)</strong><br/>%d arquivo(s) PNG gerados (logos, ícones individuais, direção visual e banners) no Brand Kit ZIP.</p>"
+                        .formatted(assets.countResolvedAssets())
+                : "<p class=\"tight\" style=\"font-size:7.4pt;\"><span class=\"badge\">OPC</span> <strong>Exportações Raster (.png/.webp)</strong><br/>Gerar @1x/@2x, OpenGraph 1200×630 e avatares.</p>";
 
         return chromeStart(s, "09 · Entrega e Qualidade",
                 "Arquitetura da Home, Checklist e Gate de Qualidade",
@@ -343,7 +397,7 @@ final class EditorialApplicationsPages {
                                 <p class="tight" style="font-size:7.4pt;"><span class="badge badge-ok">OK</span> <strong>Design Tokens (.css)</strong><br/>Variáveis :root, .dark, .light e light-dark().</p>
                                 <p class="tight" style="font-size:7.4pt;"><span class="badge badge-ok">OK</span> <strong>Guia DESIGN.md (.md)</strong><br/>Documentação completa de cores, escala e regras.</p>
                                 <p class="tight" style="font-size:7.4pt;"><span class="badge badge-ok">OK</span> <strong>Logos Vetoriais (.svg)</strong><br/>Monograma + horizontais (dark, light e mono).</p>
-                                <p class="tight" style="font-size:7.4pt;"><span class="badge">OPC</span> <strong>Exportações Raster (.png/.webp)</strong><br/>Gerar @1x/@2x, OpenGraph 1200×630 e avatares.</p>
+                                %s
                                 <p class="tight" style="font-size:7.4pt;"><span class="badge">OPC</span> <strong>Templates Sociais &amp; E-mail</strong><br/>Desdobrar carrosséis 4:5 e assinatura HTML.</p>
                             </div>
                         </td>
@@ -369,6 +423,7 @@ final class EditorialApplicationsPages {
                 </table>
                 """.formatted(
                 homeFlow.toString(),
+                rasterChecklistItem,
                 s.destaqueDark(), s.textoDark(),
                 s.mutedDark(), esc(s.nomeMarca()),
                 s.mutedDark(), esc(s.bigIdea()),

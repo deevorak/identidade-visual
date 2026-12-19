@@ -37,5 +37,21 @@
       "load_artifacts"
     ],
     "expectedFinalReplyContains": "manual-identidade-visual-brasa-grao-v1-0.pdf"
+  },
+  {
+    "id": "cenario_kit_visual_nano_banana_e_manual",
+    "description": "Gera kit visual completo com Nano Banana 3 (logos, 6 icones PNG, direcao visual e banner OG), inspeciona via load_artifacts e gera PDF 16p com ativosVisuais.",
+    "userPrompt": "Gere o kit visual completo da Rocha Tech com Nano Banana 3, inspecione e monte o manual editorial de 16 paginas.",
+    "requiresPngArtifact": false,
+    "expectedTrajectory": [
+      "load_skill",
+      "gerarKitVisualMarca",
+      "load_artifacts",
+      "validarEspecificacaoManual",
+      "gerarManualEditorial16PaginasPdf",
+      "renderizarPreviewPaginasPdf",
+      "load_artifacts"
+    ],
+    "expectedFinalReplyContains": "manual-identidade-visual-rocha-tech-v1-0.pdf"
   }
 ]

@@ -135,8 +135,71 @@ public record BrandManualSpec(
         String slide3Titulo,
         String slide3Cta,
         List<String> regrasSociais,
-        String rodapeEmail
+        String rodapeEmail,
+
+        // Ativos Visuais Raster (Nano Banana 3) — opcional
+        BrandVisualAssets ativosVisuais
 ) {
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record BrandVisualAssets(
+            String logoSimboloDark,
+            String logoSimboloLight,
+            String logoHorizontalDark,
+            String logoHorizontalLight,
+            List<String> icones,
+            String direcaoVisual,
+            String bannerOg,
+            String socialPost
+    ) {}
+
+    public BrandManualSpec(
+            String nomeMarca, String subtitulo, String versao, String data, String titular, String posicionamento,
+            String escopo, String tagline, String dominio, String email, String telefone, String instagram,
+            String linkedin, String localizacao, String modoPadrao, String estiloDisplay, Integer raioBordaPx,
+            String bigIdea, String descricaoBigIdea, List<ItemDesc> pilaresEsteticos, List<ItemAlvo> diferenciacao,
+            String missao, String visao, String propostaValor, List<ItemDesc> valores, String personaPerfil,
+            List<String> personaBadges, List<String> personaDores, List<String> personaDesejos, String personaCanais,
+            String arquetipo, String arquetipoResumo, List<String> adjetivos, List<ItemDesc> regrasVoz,
+            List<MicrocopyRow> microcopy, String notaGovernanca, String tituloCompliance, String textoCompliance,
+            String monogramaLetras, String monogramaSvgInline, List<String> wordmarkLinhas, String wordmarkDescritor,
+            String conceitoSimbolo, String conceitoWordmark, String regraTerceirosOuCredencial,
+            String primaria, String secundaria, String destaqueLight, String destaqueDark,
+            String accentSecundarioLight, String accentSecundarioDark, String bgCanvasLight, String bgSurfaceLight,
+            String bgCanvasDark, String bgSurfaceDark, String bgCardDark, String textoLight, String textoDark,
+            String mutedLight, String mutedDark, String sucessoLight, String sucessoDark, String erroLight, String erroDark,
+            String pantonePrimaria, String pantoneSecundaria, String pantoneDestaqueLight, String pantoneDestaqueDark,
+            String fonteDisplay, String fonteDisplayPesos, String fonteDisplayDesc,
+            String fonteCorpo, String fonteCorpoPesos, String fonteCorpoDesc,
+            String licencaCarregamento, List<ScaleRow> escalaTipografica,
+            String grafismosDescricao, String iconografiaDescricao, List<String> iconesLabels,
+            List<ItemDesc> direcaoImagemSpecs, List<String> sempreBuscar, List<String> evitarCompletamente,
+            List<String> navLinks, String heroH1, String heroSubtitulo, String ctaPrimario, String ctaSecundario,
+            List<String> provasHero, List<ItemDesc> anatomiaHero, List<RotaItem> rotasSite,
+            List<SecaoHomeItem> secoesHome, List<ItemDesc> regrasEscaneabilidade, String frameworkIntegracao,
+            String ogHeadline, String ogSubtitulo, String instagramHandle, String slide1Eyebrow, String slide1Titulo,
+            String slide1Subtitulo, String slide2Titulo, String slide2Texto, String slide3Titulo, String slide3Cta,
+            List<String> regrasSociais, String rodapeEmail
+    ) {
+        this(
+                nomeMarca, subtitulo, versao, data, titular, posicionamento, escopo, tagline, dominio, email,
+                telefone, instagram, linkedin, localizacao, modoPadrao, estiloDisplay, raioBordaPx, bigIdea,
+                descricaoBigIdea, pilaresEsteticos, diferenciacao, missao, visao, propostaValor, valores,
+                personaPerfil, personaBadges, personaDores, personaDesejos, personaCanais, arquetipo, arquetipoResumo,
+                adjetivos, regrasVoz, microcopy, notaGovernanca, tituloCompliance, textoCompliance, monogramaLetras,
+                monogramaSvgInline, wordmarkLinhas, wordmarkDescritor, conceitoSimbolo, conceitoWordmark,
+                regraTerceirosOuCredencial, primaria, secundaria, destaqueLight, destaqueDark, accentSecundarioLight,
+                accentSecundarioDark, bgCanvasLight, bgSurfaceLight, bgCanvasDark, bgSurfaceDark, bgCardDark,
+                textoLight, textoDark, mutedLight, mutedDark, sucessoLight, sucessoDark, erroLight, erroDark,
+                pantonePrimaria, pantoneSecundaria, pantoneDestaqueLight, pantoneDestaqueDark, fonteDisplay,
+                fonteDisplayPesos, fonteDisplayDesc, fonteCorpo, fonteCorpoPesos, fonteCorpoDesc, licencaCarregamento,
+                escalaTipografica, grafismosDescricao, iconografiaDescricao, iconesLabels, direcaoImagemSpecs,
+                sempreBuscar, evitarCompletamente, navLinks, heroH1, heroSubtitulo, ctaPrimario, ctaSecundario,
+                provasHero, anatomiaHero, rotasSite, secoesHome, regrasEscaneabilidade, frameworkIntegracao,
+                ogHeadline, ogSubtitulo, instagramHandle, slide1Eyebrow, slide1Titulo, slide1Subtitulo, slide2Titulo,
+                slide2Texto, slide3Titulo, slide3Cta, regrasSociais, rodapeEmail, null
+        );
+    }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record ItemDesc(String titulo, String descricao) {}
@@ -379,7 +442,8 @@ public record BrandManualSpec(
                         "Raio padrão: " + radius + "px.",
                         "Zero clichês ou promessas fáceis."
                 )),
-                or(rodapeEmail, "Comunicação oficial " + brand + " · Tratamento de dados conforme LGPD.")
+                or(rodapeEmail, "Comunicação oficial " + brand + " · Tratamento de dados conforme LGPD."),
+                ativosVisuais
         );
     }
 

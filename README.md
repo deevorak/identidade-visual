@@ -4,6 +4,9 @@ Aplicacao REST em **Java 25** e **Spring Boot 4.2** utilizando o **Google Agent 
 
 ## Arquitetura e Recursos
 
+- **Arquitetura Dual-Model (Gemini Helium + Nano Banana 3)**:
+  - **Texto / Orquestracao ADK**: `gemini-helium` (configuravel via `ADK_MODEL`).
+  - **Geracao e edicao de imagens**: `gemini-nano-banana-3` (configuravel via `ADK_IMAGE_MODEL`) para logotipos (simbolo e horizontal dark/light), 6 icones PNG individuais, banners (OpenGraph/Hero), posts sociais 4:5 e direcao visual.
 - **Google ADK (`LlmAgent` + `Runner` + `LocalSkillSource` + `SkillToolset`)**:
   - Carrega a skill principal [skills/identidade-visual/SKILL.md](skills/identidade-visual/SKILL.md) (entrevista em 5 blocos, checkpoint da Fase 2 e manual em 9 secoes na Fase 3).
   - Carrega sob demanda a skill complementar em [skills/frontend-design/SKILL.md](skills/frontend-design/SKILL.md) (`frontend-design`).
@@ -15,7 +18,8 @@ Aplicacao REST em **Java 25** e **Spring Boot 4.2** utilizando o **Google Agent 
   - `extrairConteudoSite`: extracao estruturada de HTML, metadados OG, JSON-LD, CSS tokens (`--*`), fontes, `favicon.svg` e canais de um site real.
   - `analisarCorEContrasteWcag`: conversao exata HEX/RGB/CMYK e calculo de contraste WCAG 2.1 (AA/AAA).
   - `listarArquivosReferencia`: listagem detalhada das referencias anexadas a sessao.
-  - `gerarManualEditorial16PaginasPdf`: geracao de Manual Editorial completo de **16 paginas em A4 Paisagem** com fontes TTF embutidas, malha 8x8, matriz WCAG, mockups Dark/Light, design tokens CSS, `DESIGN.md` e monograma `.svg`.
+  - `gerarImagemMarca` e `gerarKitVisualMarca`: geracao de logotipos, icones individuais, banners, posts sociais e direcao visual via `gemini-nano-banana-3`, com suporte a evolucao de logo existente (`referenciaArtifactName`).
+  - `gerarManualEditorial16PaginasPdf`: geracao de Manual Editorial completo de **16 paginas em A4 Paisagem** incorporando os ativos PNG gerados (com fallback vetorial SVG), fontes TTF embutidas, malha 8x8, matriz WCAG, mockups Dark/Light, design tokens CSS/W3C JSON e `DESIGN.md`.
   - `renderizarPreviewPaginasPdf`: renderizacao de paginas do PDF em PNG via PDFBox para inspecao visual (QA) pelo agente.
   - `gerarManualIdentidadeVisualPdf`: geracao de PDF A4 retrato a partir de HTML livre (modo legado).
 - **Padroes da API e UI**:
@@ -29,7 +33,8 @@ Aplicacao REST em **Java 25** e **Spring Boot 4.2** utilizando o **Google Agent 
 
 ```bash
 export GOOGLE_API_KEY="sua_chave_gemini"
-export ADK_MODEL="gemini-3.8-flash"
+export ADK_MODEL="gemini-helium"
+export ADK_IMAGE_MODEL="gemini-nano-banana-3"
 ```
 
 2. Execute os testes automatizados:

@@ -11,20 +11,23 @@ flowchart TD
     UI["ADK Web Dev UI (/dev-ui/)"] --> ADKWeb["Controllers ADK Web (com.google.adk.web)"]
     Client["Clientes REST / cURL / Apps"] --> RestCtrl["Controllers REST (/api/v1/*)"]
 
-    ADKWeb --> Agent["LlmAgent (identidade_visual_agent)"]
+    ADKWeb --> Agent["LlmAgent (identidade_visual_agent · Gemini Helium)"]
     RestCtrl --> Service["VisualIdentityAgentService"]
     Service --> Runner["Google ADK Runner"]
     Runner --> Agent
 
     Agent --> SkillTool["SkillToolset (LocalSkillSource -> skills/)"]
     Agent --> LoadArt["LoadArtifactsTool"]
-    Agent --> Tools["6 Ferramentas Deterministicas (@Component)"]
+    Agent --> Tools["12 Ferramentas Java (@Component)"]
 
-    Tools --> Extract["WebsiteExtractionTools (extrairConteudoSite)"]
-    Tools --> Wcag["ColorAndWcagTools (analisarCorEContrasteWcag)"]
+    Tools --> Extract["WebsiteExtractionTools (extrairConteudoSite / compararSitesConcorrentes)"]
+    Tools --> Wcag["ColorAndWcagTools (analisarCorEContrasteWcag / extrairPaletaDeImagem / gerarPaletaHarmonica)"]
     Tools --> RefTool["ReferenceFileTools (listarArquivosReferencia)"]
-    Tools --> PdfTool["PdfManualTools (Editorial 16p, Preview PNG, Legado)"]
+    Tools --> ImgTool["BrandImageTools (gerarImagemMarca / gerarKitVisualMarca)"]
+    Tools --> PdfTool["PdfManualTools (Validar, Editorial 16p, Preview PNG, Legado)"]
 
+    ImgTool --> ImgSvc["GeminiImageGenerationService (Nano Banana 3)"]
+    ImgSvc --> Registry
     PdfTool --> Editorial["EditorialBrandManualGenerator + BrandArtifactsGenerator"]
     PdfTool --> Legacy["PdfManualGenerator"]
     Editorial --> PDFBox["OpenHTMLtoPDF + Batik SVG + Fontes TTF"]
@@ -38,12 +41,13 @@ Em `src/main/java/br/com/identidadevisual/`:
 
 | Pacote | Responsabilidade |
 | :--- | :--- |
-| `config` | Configuração do ADK (`AdkConfig`), propriedades (`AgentProperties`), Dev UI (`AdkWebUiConfig`) e OpenAPI (`OpenApiConfig`). |
+| `config` | Configuração do ADK (`AdkConfig`), propriedades (`AgentProperties`, `ImageGenerationProperties`), Dev UI (`AdkWebUiConfig`) e OpenAPI (`OpenApiConfig`). |
 | `controller` | Endpoints REST para sessões/skills (`SessionAndSkillsController`) e chat, referências e manuais (`AgentInteractionController`). |
 | `dto` | Contratos imutáveis (`record`) de entrada e saída da API REST. |
+| `image` | Geração de ativos visuais via **Nano Banana 3** (`BrandAssetType`, `BrandImageGenerator`, `BrandImagePromptBuilder`, `GeminiImageGenerationService`). |
 | `service` | Orquestração do `Runner` (`VisualIdentityAgentService`), validação/armazenamento de uploads (`ReferenceFileService`) e registros em memória/disco (`ReferenceFileRegistry`, `ManualArtifactRegistry`). |
-| `tools` | Ferramentas determinísticas invocáveis pelo LLM (`WebsiteExtractionTools`, `ColorAndWcagTools`, `ReferenceFileTools`, `PdfManualTools`). |
-| `pdf` | Motores de renderização PDF (`EditorialBrandManualGenerator`, `PdfManualGenerator`), gerador de artefatos (`BrandArtifactsGenerator`), schema (`BrandManualSpec`), matemática de cores (`ColorMath`) e fontes (`BundledFontsRegistrar`). |
+| `tools` | Ferramentas invocáveis pelo LLM **Gemini Helium** (`WebsiteExtractionTools`, `ColorAndWcagTools`, `ReferenceFileTools`, `BrandImageTools`, `PdfManualTools`). |
+| `pdf` | Motores de renderização PDF (`EditorialBrandManualGenerator`, `PdfManualGenerator`), ativos raster resolvidos (`ResolvedBrandAssets`), gerador de artefatos (`BrandArtifactsGenerator`), schema (`BrandManualSpec`), matemática de cores (`ColorMath`) e fontes (`BundledFontsRegistrar`). |
 | `exception` | Exceções de domínio e tratamento global RFC 7807 (`GlobalExceptionHandler`). |
 
 ---
@@ -101,12 +105,14 @@ sequenceDiagram
     end
 
     rect rgb(235, 250, 240)
-        Note over U,PDF: Fase 3 — Geração do Manual e QA Visual
-        Ag->>PDF: gerarManualEditorial16PaginasPdf(specJson)
-        PDF-->>Ag: PDF 16p + CSS + DESIGN.md + SVG salvos
-        Ag->>PDF: renderizarPreviewPaginasPdf(artifactName, "1,5,8,12,15,16")
+        Note over U,PDF: Fase 3 — Geração de Ativos Visuais (Nano Banana 3), Manual e QA Visual
+        Ag->>T: gerarKitVisualMarca(...) — logos dark/light, 6 ícones PNG, direção visual e banner OG
+        Ag->>T: load_artifacts (QA visual dos ativos gerados)
+        Ag->>PDF: gerarManualEditorial16PaginasPdf(specJson com ativosVisuais)
+        PDF-->>Ag: PDF 16p + CSS + W3C JSON + DESIGN.md + SVG + PNGs salvos
+        Ag->>PDF: renderizarPreviewPaginasPdf(artifactName, "1,5,8,11,12,15,16")
         Ag->>T: load_artifacts (inspeção visual dos PNGs)
-        Ag-->>U: Resumo + URLs de download dos artefatos
+        Ag-->>U: Resumo + URLs de download e Brand Kit ZIP
     end
 ```
 
@@ -129,13 +135,15 @@ sequenceDiagram
      - Pergunta explícita de validação para aprovação ou ajustes.
 
 3. **Fase 3 — Geração dos Entregáveis e QA Visual:**
-   - Após aprovação, o agente valida o JSON com `validarEspecificacaoManual(specJson)` e chama `gerarManualEditorial16PaginasPdf(specJson)` gerando (além do endpoint agregado `manuals/bundle.zip`):
-     1. `manual-identidade-visual-<slug>-v<versao>.pdf` — **16 páginas A4 Paisagem** (`297mm × 210mm`) com fontes TrueType embutidas (`Ubuntu`, `Liberation Serif`, `Roboto` e `DejaVu Sans Mono` em `src/main/resources/fonts/`).
+   - Após aprovação, o agente gera o kit visual com `gerarKitVisualMarca(...)` (Nano Banana 3 — símbolo âncora dark, símbolo light, logotipos horizontais dark/light, **6 ícones PNG individuais**, imagem de direção visual, banner OpenGraph e post social opcional) e inspeciona as artes com `load_artifacts`.
+   - Em seguida, valida o JSON com `validarEspecificacaoManual(specJson)` e chama `gerarManualEditorial16PaginasPdf(specJson)` passando `ativosVisuais`, gerando (além do endpoint agregado `manuals/bundle.zip` com pastas `logos/`, `icons/`, `banners/`, `visuals/`, `tokens/` e `previews/`):
+     1. `manual-identidade-visual-<slug>-v<versao>.pdf` — **16 páginas A4 Paisagem** (`297mm × 210mm`) com os ativos PNG incorporados (fallback SVG quando ausentes) e fontes TrueType embutidas (`Ubuntu`, `Liberation Serif`, `Roboto` e `DejaVu Sans Mono` em `src/main/resources/fonts/`).
      2. `design-tokens-<slug>.css` — variáveis CSS completas para modos Light e Dark.
      3. `design-tokens-<slug>.tokens.json` — tokens no padrão **W3C Design Tokens** (`$type`/`$value`).
      4. `DESIGN-<slug>.md` — resumo estruturado do Design System com frontmatter YAML e tabela WCAG.
-     5. `logo-monograma-dark/light-<slug>.svg` e `logo-horizontal-dark/light/mono-<slug>.svg` — variações vetoriais sanitizadas em SVG.
-   - Em seguida, chama `renderizarPreviewPaginasPdf(artifactName, "1,5,8,12,15,16")` e `load_artifacts` para inspecionar visualmente os PNGs gerados antes de responder ao usuário com os links de download.
+     5. `logo-monograma-dark/light-<slug>.svg` e `logo-horizontal-dark/light/mono-<slug>.svg` — variações vetoriais sanitizadas em SVG (complemento/fallback).
+     6. Ativos PNG gerados via Nano Banana 3: `logo-simbolo-dark/light-*.png`, `logo-horizontal-dark/light-*.png`, `icone-01-*.png` a `icone-06-*.png`, `direcao-visual-*.png`, `banner-og-*.png` e `social-post-*.png` (quando solicitado).
+   - Por fim, chama `renderizarPreviewPaginasPdf(artifactName, "1,5,8,11,12,15,16")` e `load_artifacts` para inspecionar visualmente os PNGs gerados antes de responder ao usuário com os links de download e o `bundleDownloadUrl`.
 
 ---
 

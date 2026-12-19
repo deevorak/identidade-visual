@@ -8,9 +8,15 @@ import br.com.identidadevisual.service.ManualArtifactRegistry;
 import com.google.adk.tools.ToolContext;
 import com.google.genai.types.Part;
 import io.reactivex.rxjava3.core.Completable;
+import io.reactivex.rxjava3.core.Maybe;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import javax.imageio.ImageIO;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +39,7 @@ class PdfManualToolsTest {
         EditorialBrandManualGenerator editorialGenerator = new EditorialBrandManualGenerator(artifactsGenerator);
         PdfManualGenerator legacyGenerator = new PdfManualGenerator();
         AgentProperties props = new AgentProperties(
-                "identidade-visual", "gemini-3.8-flash", "skills", tempDir.toString(), 1024 * 1024, 120L
+                "identidade-visual", "gemini-helium", "skills", tempDir.toString(), 1024 * 1024, 180L
         );
         ManualArtifactRegistry registry = new ManualArtifactRegistry(props);
         PdfManualTools tools = new PdfManualTools(legacyGenerator, editorialGenerator, artifactsGenerator, registry);
@@ -97,5 +103,54 @@ class PdfManualToolsTest {
         assertThat(invalidSpecCheck).containsEntry("status", "success");
         assertThat(invalidSpecCheck).containsEntry("valid", false);
         assertThat((Integer) invalidSpecCheck.get("errorCount")).isGreaterThanOrEqualTo(1);
+    }
+
+    @Test
+    void shouldEmbedOnlyCurrentUsersSessionVisualAssetsInManualPdf() throws Exception {
+        BrandArtifactsGenerator artifactsGenerator = new BrandArtifactsGenerator();
+        EditorialBrandManualGenerator editorialGenerator = new EditorialBrandManualGenerator(artifactsGenerator);
+        PdfManualGenerator legacyGenerator = new PdfManualGenerator();
+        AgentProperties props = new AgentProperties(
+                "identidade-visual", "gemini-helium", "skills", tempDir.toString(), 1024 * 1024, 180L
+        );
+        ManualArtifactRegistry registry = new ManualArtifactRegistry(props);
+        PdfManualTools tools = new PdfManualTools(legacyGenerator, editorialGenerator, artifactsGenerator, registry);
+
+        byte[] pngBytes = createPng();
+        registry.saveAndRegister("owner-user", "sess-assets", "logo-simbolo-dark-marca.png", "Marca", "1.0", pngBytes);
+        registry.saveAndRegister("other-user", "sess-assets", "banner-og-secreto.png", "Outra", "1.0", pngBytes);
+
+        ToolContext ownerContext = mock(ToolContext.class);
+        when(ownerContext.sessionId()).thenReturn("sess-assets");
+        when(ownerContext.userId()).thenReturn("owner-user");
+        when(ownerContext.saveArtifact(anyString(), any(Part.class))).thenReturn(Completable.complete());
+        when(ownerContext.loadArtifact(anyString())).thenReturn(Maybe.empty());
+
+        String specJson = """
+                {
+                  "nomeMarca": "Marca",
+                  "versao": "1.0",
+                  "ativosVisuais": {
+                    "logoSimboloDark": "logo-simbolo-dark-marca.png",
+                    "bannerOg": "banner-og-secreto.png"
+                  }
+                }
+                """;
+
+        Map<String, Object> result = tools.gerarManualEditorial16PaginasPdf(specJson, ownerContext);
+        assertThat(result).containsEntry("status", "success");
+        assertThat(result).containsEntry("pageCount", 16);
+        assertThat(result).containsEntry("ativosVisuaisEmbutidos", 1);
+    }
+
+    private static byte[] createPng() throws Exception {
+        BufferedImage img = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        g.setColor(Color.BLUE);
+        g.fillRect(0, 0, 32, 32);
+        g.dispose();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", out);
+        return out.toByteArray();
     }
 }
